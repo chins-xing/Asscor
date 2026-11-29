@@ -247,6 +247,7 @@ func configureParams(cfg Config) ConfigureParams {
 		ListenAddr:        cfg.ListenAddr,
 		Token:             cfg.Token,
 		WriteToken:        cfg.WriteToken,
+		AllowedNodes:      cfg.AllowedNodes,
 		ReportIntervalSec: cfg.ReportIntervalSec(),
 	}
 }

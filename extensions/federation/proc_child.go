@@ -132,6 +132,7 @@ func (s *ProcState) configure(p ConfigureParams) error {
 		RequestTimeout: DefaultRequestTimeout,
 		Token:          p.Token,
 		WriteToken:     p.WriteToken,
+		AllowedNodes:   p.AllowedNodes,
 	}
 	if s.cfg.ListenAddr == "" {
 		s.cfg.ListenAddr = DefaultListenAddr
@@ -154,6 +155,7 @@ func (s *ProcState) configure(p ConfigureParams) error {
 		collector := NewCollector()
 		server := NewMasterServer(collector, cfg.ListenAddr, cfg.Token)
 		server.SetWriteToken(cfg.WriteToken)
+		server.SetAllowedNodes(cfg.AllowedNodes)
 		if err := server.Start(); err != nil {
 			s.mu.Lock()
 			s.collector = collector
