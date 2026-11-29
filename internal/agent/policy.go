@@ -22,13 +22,13 @@ import (
 
 // collectPolicyFacts 采集本机防火墙的显式 allow/deny 结论。
 // 返回 (rules, known)。known=false 表示"没采集到"，不是"没有策略"。
-func collectPolicyFacts() ([]apiv1.PolicyRule, bool, bool, bool, bool) {
+func collectPolicyFacts() ([]apiv1.PolicyRule, bool, bool, bool, bool, bool) {
 	ifaces := interfaceSubnets()
 	if out, ok := runQuiet("nft", "-j", "list", "ruleset"); ok {
 		rules, parsed := parseNftRuleset(out, ifaces)
 		if parsed {
-			si, so, invalidDrop := parseNftStateful(out)
-			return rules, true, si, so, invalidDrop
+			si, so, invalidDrop, related := parseNftStateful(out)
+			return rules, true, si, so, invalidDrop, related
 		}
 	}
 	if out, ok := runQuiet("iptables-save"); ok {
@@ -36,10 +36,11 @@ func collectPolicyFacts() ([]apiv1.PolicyRule, bool, bool, bool, bool) {
 		if parsed {
 			si := strings.Contains(out, "state RELATED,ESTABLISHED -j ACCEPT") || strings.Contains(out, "state ESTABLISHED,RELATED -j ACCEPT")
 			invalid := strings.Contains(out, "state INVALID -j DROP") || strings.Contains(out, "state INVALID -j REJECT")
-			return rules, true, si, si, invalid
+			related := strings.Contains(out, "state RELATED,ESTABLISHED -j ACCEPT") || strings.Contains(out, "state ESTABLISHED,RELATED -j ACCEPT")
+			return rules, true, si, si, invalid, related
 		}
 	}
-	return nil, false, false, false, false
+	return nil, false, false, false, false, false
 }
 
 // interfaceSubnets 采集"接口名 → 该接口上的子网"映射。
@@ -494,7 +495,7 @@ func runQuiet(name string, args ...string) (string, bool) {
 
 // parseNftStateful 检测 input/output 链里是否存在
 // `ct state established,related accept`（v2.3 T2）。
-func parseNftStateful(raw string) (input, output, invalidDrop bool) {
+func parseNftStateful(raw string) (input, output, invalidDrop, related bool) {
 	var rs struct {
 		Nftables []struct {
 			Rule struct {
@@ -504,14 +505,14 @@ func parseNftStateful(raw string) (input, output, invalidDrop bool) {
 		} `json:"nftables"`
 	}
 	if err := json.Unmarshal([]byte(raw), &rs); err != nil {
-		return false, false, false
+		return false, false, false, false
 	}
 	for _, r := range rs.Nftables {
 		chain := strings.ToLower(r.Rule.Chain)
 		if chain != "input" && chain != "output" {
 			continue
 		}
-		hasCT, hasAccept, hasDrop, hasInvalid := false, false, false, false
+		hasCT, hasAccept, hasDrop, hasInvalid, hasRelated := false, false, false, false, false
 		for _, e := range r.Rule.Expr {
 			if _, ok := e["accept"]; ok {
 				hasAccept = true
@@ -530,10 +531,16 @@ func parseNftStateful(raw string) (input, output, invalidDrop bool) {
 				if strings.Contains(ms, "invalid") {
 					hasInvalid = true
 				}
+				if strings.Contains(ms, "related") {
+					hasRelated = true
+				}
 			}
 		}
 		if hasInvalid && hasDrop {
 			invalidDrop = true
+		}
+		if hasRelated && hasAccept {
+			related = true
 		}
 		if hasCT && hasAccept {
 			if chain == "input" {
@@ -543,5 +550,5 @@ func parseNftStateful(raw string) (input, output, invalidDrop bool) {
 			}
 		}
 	}
-	return input, output, invalidDrop
+	return input, output, invalidDrop, related
 }
