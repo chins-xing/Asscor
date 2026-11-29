@@ -2,8 +2,17 @@ package federation
 
 import (
 	"fmt"
+	"math"
 	"net"
 	"strings"
+)
+
+const (
+	// MaxNodeIDLen bounds the master collector key and the JSON export.
+	MaxNodeIDLen = 128
+	// MaxCollectedNodes bounds the in-memory node registry. Reports above
+	// this cap are rejected instead of growing without limit.
+	MaxCollectedNodes = 64
 )
 
 // ValidateNodeReport rejects structurally invalid facts before they enter the
@@ -12,6 +21,21 @@ import (
 func ValidateNodeReport(r NodeReport) error {
 	if strings.TrimSpace(r.NodeID) == "" {
 		return fmt.Errorf("node_id is required")
+	}
+	if len(r.NodeID) > MaxNodeIDLen {
+		return fmt.Errorf("node_id too long: %d > %d", len(r.NodeID), MaxNodeIDLen)
+	}
+	if !validNodeID(r.NodeID) {
+		return fmt.Errorf("node_id contains unsupported characters")
+	}
+	if len(r.ConfigHash) > 256 {
+		return fmt.Errorf("config_hash too long")
+	}
+	if r.Hosts < 0 || r.Hosts > 1_000_000 {
+		return fmt.Errorf("hosts out of range: %d", r.Hosts)
+	}
+	if math.IsNaN(r.AvgSSAM) || math.IsInf(r.AvgSSAM, 0) || r.AvgSSAM < 0 || r.AvgSSAM > 100 {
+		return fmt.Errorf("avg_ssam out of range: %v", r.AvgSSAM)
 	}
 	if len(r.HostFacts) > MaxHostFacts {
 		return fmt.Errorf("too many host facts: %d > %d", len(r.HostFacts), MaxHostFacts)
@@ -101,4 +125,16 @@ func validatePolicyFact(p PolicyFact) error {
 		return fmt.Errorf("confidence %v outside [0,1]", p.Confidence)
 	}
 	return nil
+}
+
+func validNodeID(s string) bool {
+	for _, r := range s {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9':
+		case r == '-', r == '_', r == '.', r == ':':
+		default:
+			return false
+		}
+	}
+	return true
 }
