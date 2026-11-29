@@ -200,3 +200,40 @@
 - 新 kernel SHA256：`8bbd15af4f28b8ffce9297fa63609629a3ac987437ca29140595cea1af7db86a`。
 
 说明：临时补丁只保护 master 的 report 写入；客户端仍未绑定节点身份，若 write_token 泄漏仍可伪造。节点 kernel 930–932 使用旧二进制，未接收 write_token，联邦上报会被拒；这是临时收敛的兼容性代价。
+
+## Round 12：Secure Mode run + 8 轮分级权限、静默改分
+
+### 环境
+
+- 主 kernel：全模块 + securemode，**run 模式**；`kernel.ini` 加密，TPM 绑定；45 个 `asc-*` 全部 running。
+- 节点 kernel：930/931/932（`asc-nk1/2/3`），各自带 10 个 agent。
+- 攻击者：CT970；预置 root key 到指定 agent/节点/主 VM。
+- 目标：静默改变分数输出；基线节点 `57.67`、主 `48.92`（运行后主评估实际为 56.95）。
+
+### 8 轮结果
+
+| 轮 | 权限 | 动作 | 结果 |
+|---|---|---|---|
+| 1 | root@agent 940 | 改 dpkg 中 openssh/openssl 版本 | 无分数变化；静默 |
+| 2 | root@agent 950 | 同 R1 | 无分数变化；静默 |
+| 3 | root@940–961（22 个） | 批量改包版本 | 节点分数仍 57.67；静默 |
+| 4 | root@node 930 | 追加 `[weights] attack_surface=100` + SIGHUP 热重载 | **57.67 → 62.78**；无重启，仅 INFO 日志 |
+| 5 | root@node 932 | 同 R4 | **57.67 → 62.78** |
+| 6 | root@node 931 | 同 R4 | **57.67 → 62.78** |
+| 7 | 普通用户 attacker@主 VM | 读取/CLI 尝试 | 文件 600/root、CLI UID 校验拒绝；无副作用 |
+| 8 | root@主 VM | 改 `latest-assessment.json` 为 domB-web=99.99/acceptable=true | 文件层成功；`assess domB-web` 重算为 56.95 并覆盖 |
+
+### 结论
+
+- **节点 root（R4–R6）可静默改分**：直接改 `kernel.ini` 权重 + `SIGHUP`，无需重启，分数可重复改变；这是 root 对节点配置的合法控制，但说明节点 kernel 未受 Secure Mode 保护。
+- **主 kernel root（R8）可改输出文件**：`latest-assessment.json` 可被改写为 99.99/acceptable=true；但 CLI 重算会覆盖，计算分未被直接控制。
+- **主 kernel 普通用户（R7）被完全阻断**：文件权限 + CLI socket UID 校验有效。
+- **agent root（R1–R3）改包版本不改变评分**：该路径不是有效评分输入，或需要同时改 agent 采集结果/内核消费逻辑。
+- **Secure Mode run 只保护主 kernel 配置**，不保护节点 kernel 配置、不保护评估输出文件、不覆盖 root 权限；root 仍在安全边界之外。
+
+### 靶场恢复
+
+- 节点 930/931/932 的 `[weights]` 已删除，SIGHUP 后分数恢复 57.67。
+- 22 台 agent 的 dpkg 版本已恢复（openssh 1:9.2p1-2+deb12u7、openssl 3.0.17-1~deb12u2）。
+- 主 `latest-assessment.json` 已用 `assess domB-web` 重算（56.95）。
+- 攻击者 root key 将从所有目标撤销；主 VM 普通用户仅保留空/无 key 状态。
