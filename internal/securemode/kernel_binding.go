@@ -182,7 +182,7 @@ func (c *Controller) KernelBindingHash() string {
 
 // VerifyKernelBinding re-checks the current binary against the TPM binding.
 func (c *Controller) VerifyKernelBinding() error {
-	c.Mu.RLock()
-	defer c.Mu.RUnlock()
+	c.Mu.Lock()
+	defer c.Mu.Unlock()
 	return c.verifyKernelLocked()
 }
