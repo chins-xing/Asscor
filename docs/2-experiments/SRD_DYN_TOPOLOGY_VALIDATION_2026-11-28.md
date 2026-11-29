@@ -187,7 +187,7 @@ PASS TestRecoverParamsUnknownName
 ok github.com/chins-xing/asscor/internal/srddyn
 ```
 
-限制：观测为**全状态 oracle**，只证明优化器与合成可辨识链路；仅观测 s 的部分可辨识性、Fisher/Sobol、时间外预测仍未做。
+限制：观测为**全状态 oracle**，只证明优化器与合成可辨识链路；仅观测 s 的部分可辨识性、Fisher/Sobol、时间外预测在 Stage 5/8/9/10 已补，**真实数据仍未做**。
 
 
 ## Stage 5：SRD-DYN Fisher 信息（s-only）
@@ -202,7 +202,7 @@ PASS TestFisherUnknownParameter
 ok github.com/chins-xing/asscor/internal/srddyn
 ```
 
-限制：仅证明 Fisher 计算链路，尚未做剖面似然/Sobol/仅 s 参数回收。
+限制：Stage 5 仅证明 Fisher 计算链路；剖面似然/Sobol/仅 s 参数回收在 Stage 8/9/10 已补。
 
 
 ## Stage 6：长链深度耗尽（32 节点 + 12 节点实机）
@@ -363,7 +363,7 @@ PASS TestConfidencePreserved
 PASS TestMergePreservesMetadata
 ```
 
-限制：置信度目前只做保留/展示，尚未参与 `reachable/probable` 判定；agent 也尚未填充这些元数据。
+限制：Stage 13 时置信度仅保留/展示；Stage 14 已接入 `probable` 判定，agent 已填充元数据。
 
 
 ## Stage 14：置信度接入判定
@@ -445,7 +445,7 @@ PASS TestHostFactFromTopoMetadata
 PASS TestInvalidStateDropped
 ```
 
-范围：查询模型原型。agent 尚未采集 `ct state invalid drop`；会话超时与 related 生命周期仍未建模。
+范围：Stage 17 时 agent 尚未采集 invalid drop；Stage 17.1 已接通上报链路。会话超时与完整 conntrack 状态机仍未建模。
 
 
 ## Stage 18：大图基准（5.1）

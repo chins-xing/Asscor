@@ -44,7 +44,7 @@
 - ~~口令 oracle：Decrypt 错误消息区分"密码错误"vs"数据损坏"~~ → **已修**（`fb40b3e` 统一文案）
 - ~~CLI history 明文密码~~ → **已修**（`23ca6cd` 脱敏 + `021f2c2` client 侧交互输入）
 - argon2id KAT 测试向量缺失：确定性测试无法区分正确 KDF 与任意派生函数（建议 RFC 9106 向量）
-- mprotect/anti-debug 未实现（spec §7 第三项；P1-3 定位为 hardening 非防篡改保证）
+- ~~mprotect/anti-debug 未实现~~ → **已实现**（当前 `internal/securemode` 有 memguard/mprotect 与 anti-debug 检测；仍只是 hardening，不是防篡改保证）
 - Unmarshal 条目级校验缺失（`{"fp1":null}` 零值条目；有 `sec.Password != ""` 兜底）
 - Vaults[0] 空列表无护栏（生产恒传 1+ vault）
 - runPassword 内存硬化缺失（Go string 无法 zeroize，spec P1-3 下可接受）
