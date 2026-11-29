@@ -246,6 +246,7 @@ func configureParams(cfg Config) ConfigureParams {
 		MasterURL:         cfg.MasterURL,
 		ListenAddr:        cfg.ListenAddr,
 		Token:             cfg.Token,
+		WriteToken:        cfg.WriteToken,
 		ReportIntervalSec: cfg.ReportIntervalSec(),
 	}
 }
