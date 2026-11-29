@@ -49,6 +49,7 @@ type TopoNode struct {
 	StatefulInput       bool
 	StatefulOutput      bool
 	StatefulInvalidDrop bool
+	StatefulRelated     bool
 	ObservedAt          time.Time
 	ValidUntil          time.Time
 	Confidence          float64
@@ -256,17 +257,20 @@ func SetTopologyListener(cb func(hostID string, subnets []string)) {
 // 供 SRD 分层图使用。缺失的层保持零值 = 未知（不是"放行"）。
 func RecordNetworkFacts(hostID string, subnets []string, zone string,
 	vlans []string, forwards bool, policies []TopoPolicyRule, policyKnown bool, links []TopoLink,
-	ips []string, statefulInput, statefulOutput bool, invalidDrop ...bool) {
-	drop := false
-	if len(invalidDrop) > 0 {
-		drop = invalidDrop[0]
+	ips []string, statefulInput, statefulOutput bool, flags ...bool) {
+	drop, related := false, false
+	if len(flags) > 0 {
+		drop = flags[0]
 	}
-	globalTopology.recordNetworkFacts(hostID, subnets, zone, vlans, forwards, policies, policyKnown, links, ips, statefulInput, statefulOutput, drop)
+	if len(flags) > 1 {
+		related = flags[1]
+	}
+	globalTopology.recordNetworkFacts(hostID, subnets, zone, vlans, forwards, policies, policyKnown, links, ips, statefulInput, statefulOutput, drop, related)
 }
 
 func (r *Registry) recordNetworkFacts(hostID string, subnets []string, zone string,
 	vlans []string, forwards bool, policies []TopoPolicyRule, policyKnown bool, links []TopoLink, ips []string,
-	statefulInput, statefulOutput, statefulInvalidDrop bool) {
+	statefulInput, statefulOutput, statefulInvalidDrop, statefulRelated bool) {
 	r.record(hostID, subnets, zone)
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -287,6 +291,7 @@ func (r *Registry) recordNetworkFacts(hostID string, subnets []string, zone stri
 	n.StatefulInput = statefulInput
 	n.StatefulOutput = statefulOutput
 	n.StatefulInvalidDrop = statefulInvalidDrop
+	n.StatefulRelated = statefulRelated
 }
 
 // BuildLayeredFromRegistry 用当前注册表构造 SRD 分层图：

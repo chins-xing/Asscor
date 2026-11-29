@@ -20,6 +20,7 @@ type HostFact struct {
 	Forwards            bool               `json:"forwards,omitempty"`
 	StatefulInput       bool               `json:"stateful_input,omitempty"`
 	StatefulInvalidDrop bool               `json:"stateful_invalid_drop,omitempty"`
+	StatefulRelated     bool               `json:"stateful_related,omitempty"`
 	Inbound             []PolicyFact       `json:"inbound,omitempty"`
 	Outbound            []PolicyFact       `json:"outbound,omitempty"`
 	Links               map[string]bool    `json:"links,omitempty"`

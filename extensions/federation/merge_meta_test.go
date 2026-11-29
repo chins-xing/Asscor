@@ -47,3 +47,10 @@ func TestHostFactFromTopoInvalidDrop(t *testing.T) {
 		t.Fatal("invalid drop lost")
 	}
 }
+
+func TestHostFactFromTopoRelated(t *testing.T) {
+	h := hostFactFromTopo(&topology.TopoNode{HostID: "rel", StatefulRelated: true})
+	if !h.StatefulRelated {
+		t.Fatal("related lost")
+	}
+}

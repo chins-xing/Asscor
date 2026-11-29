@@ -19,6 +19,7 @@ type ExportedHost struct {
 	Forwards            bool               `json:"forwards,omitempty"`
 	StatefulInput       bool               `json:"stateful_input,omitempty"`
 	StatefulInvalidDrop bool               `json:"stateful_invalid_drop,omitempty"`
+	StatefulRelated     bool               `json:"stateful_related,omitempty"`
 	Inbound             []PolicyFact       `json:"inbound,omitempty"`
 	Outbound            []PolicyFact       `json:"outbound,omitempty"`
 	Links               map[string]bool    `json:"links,omitempty"`
@@ -311,7 +312,7 @@ func exportFromFacts(hosts map[string]*HostFact, policies map[string]PolicyFact,
 		h := hosts[id]
 		eh := ExportedHost{
 			ID: h.ID, IPs: h.IPs, Subnets: h.Subnets, Zone: h.Zone,
-			Forwards: h.Forwards, StatefulInput: h.StatefulInput, StatefulInvalidDrop: h.StatefulInvalidDrop,
+			Forwards: h.Forwards, StatefulInput: h.StatefulInput, StatefulInvalidDrop: h.StatefulInvalidDrop, StatefulRelated: h.StatefulRelated,
 			Inbound: h.Inbound, Outbound: h.Outbound, Links: h.Links,
 			SourceNodes: append([]string(nil), h.SourceNodes...),
 			ObservedAt:  h.ObservedAt, ValidUntil: h.ValidUntil, Confidence: h.Confidence,

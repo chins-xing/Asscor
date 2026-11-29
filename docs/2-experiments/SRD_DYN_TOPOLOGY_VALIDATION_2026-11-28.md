@@ -523,5 +523,13 @@ PASS TestRelatedFlowBypassesStaticInput
   related -> reachable
 ```
 
-范围：查询语义原型；agent 尚未采集 `ct state related accept`，超时/完整状态机未做。
+agent 已采集 `ct state related accept`，经 `NetworkInfo`→`TopoNode`→`HostFact` 上报；dl360 复跑：
+
+```text
+PASS TestParseNftStatefulDetectsRelated
+PASS TestRecordNetworkFactsRelated
+PASS TestHostFactFromTopoRelated
+```
+
+范围：查询与上报链路已通；会话超时/完整状态机未做。
 
