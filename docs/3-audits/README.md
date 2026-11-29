@@ -12,8 +12,8 @@
 
 | 文件 | 说明 |
 |---|---|
-| [LAYEREDGRAPH_DEFECT_REVIEW_2026-11-27.md](LAYEREDGRAPH_DEFECT_REVIEW_2026-11-27.md) | LayeredGraph 缺陷文档逐条复核（16 成立/1 不成立/2 修正） |
-| [OPEN_ITEMS_2026-11-05.md](OPEN_ITEMS_2026-11-05.md) | 未完成项结案表（open 0；延后项带触发条件） |
+| [LAYEREDGRAPH_DEFECT_REVIEW_2026-11-27.md](LAYEREDGRAPH_DEFECT_REVIEW_2026-11-27.md) | LayeredGraph 缺陷逐条复核（16 成立/1 不成立/2 修正；2026-11-30 整改进度 11 完成/4 部分/3 未做） |
+| [OPEN_ITEMS_2026-11-05.md](OPEN_ITEMS_2026-11-05.md) | 旧欠账结案表（open 0；延后项带触发条件；不含后续新路线图） |
 | [EXTENSION_POINT_USAGE_2026-11-27.md](EXTENSION_POINT_USAGE_2026-11-27.md) | 扩展点全量执行清单（96 点 / 90 有执行者） |
 | [DEFENSIVE_PROGRAMMING_AUDIT_2026-11-13.md](DEFENSIVE_PROGRAMMING_AUDIT_2026-11-13.md) | D-01~D-11 防御性编程审计 |
 | [VULNCHECK_AUDIT_2026-11-09.md](VULNCHECK_AUDIT_2026-11-09.md) | 依赖漏洞复扫记录 |

@@ -1,6 +1,6 @@
 # 架构决策记录（2026-11-27）
 
-> 对应未完成项 A6：`adapterhub` 孤儿、`attck` 双形态、`comms_on.go` 手工装配。
+> 对应已关闭项 A6：`adapterhub` 孤儿、`attck` 双形态、`comms_on.go` 手工装配（`OPEN_ITEMS` 已结案，`e26cc19`；本文保留决策记录）。
 > 决策原则：不为了“统一”引入新的生命周期复杂度；先冻结现状、明确主形态，再随 A1（模块进程隔离）统一处理。
 
 ## ADR-001：`internal/adapterhub` 冻结，不接入 kernel

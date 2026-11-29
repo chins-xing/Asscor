@@ -110,4 +110,4 @@ func newExtensionPlugins() []kernel.Plugin { return nil }
 `check` ~15 ms、`export` 16–25 ms/11 KB；子进程 RSS 5.7–11 MB。
 详见 `docs/2-experiments/T4_FEDERATION_PROCESS_2026-10-29.md`。
 
-**仍未做**：子进程自动重启、RPC 并发化、把纯逻辑拆成独立 module（二进制减重）。
+**仍未做**：RPC 并发化、把纯逻辑拆成独立 module（二进制减重）。**子进程自动重启已完成**（A2，`324ae9c`：ping + 指数退避）。

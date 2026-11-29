@@ -50,8 +50,8 @@ SRD 从"同子网即邻接、只按 SSAM 分数加权传播"的单层图，升�
 
 - **有状态协议假设**：会话双向判定适用于 TCP/ICMP 类；无状态单向场景偏保守。
 - **容器内 VLAN**：PVE SDN tag 在宿主 OVS 端口，容器内取证不到，需 `ASSCOR_AGENT_VLANS`。
-- **`ct state` 不建模**：入向链里 `ct state established accept` 之类的规则被显式忽略（"不猜"）。
-- **域内（同 VLAN 内主机对）细化 ACL** 尚未建模——留给 v2.3。
+- **`ct state` 基础建模**：`established/related/invalid` 已进入 LayeredGraph 查询；**超时/完整状态机仍未建模**。
+- **同子网主机级 ACL 已建模**；**同子网逐对 L4 端口级 ACL** 仍不完整。
 - **证据口径**：上述 AUC 来自单一实验环境（7 台主机、PVE 容器），跨环境复验尚未做。
 
 ## 6. 升级后自检清单

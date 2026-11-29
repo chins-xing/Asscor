@@ -2,9 +2,12 @@
 
 > 对象：用户提供的《ASSCOR LayeredGraph 现存缺陷汇总》19 条陈述。
 > 方法：逐条对照 `internal/topology` 与 `extensions/federation` 当前代码（ARC 分支）。
-> 结论：**16 条成立，2 条需修正表述，1 条不成立**。本文只做复核与整改排序，不改代码。
+> 结论：**复核时 16 条成立，2 条需修正表述，1 条不成立**。本文只做复核与整改排序，不改代码。**2026-11-30 整改进度：11 完成/4 部分/3 未做；以 §6 为准。**
 
 ## 1. 逐条核对
+
+> 本节是 **2026-11-27 复核时快照**；后续实现已覆盖部分结论（如 1.2/2.3/2.4/2.5/4.1/4.2/5.1/5.2）。**当前状态以 §6 为准**，不要把本节旧结论重新开项。
+
 
 | # | 原陈述 | 结论 | 代码证据 / 修正 |
 |---|---|---|---|
@@ -24,13 +27,11 @@
 | 4.1 | 拓扑无原生时间轴 | ✅ 成立 | `HostFact` 无生效/过期时间；整体替换快照 |
 | 4.2 | 无单条事实置信度 | ✅ 成立 | 只有全局 `policyKnown`；无 per-fact confidence |
 | 4.3 | 拓扑→SRD 单向耦合 | ✅ 成立 | 拓扑供 SRD 传播；未发现 SRD 结果回写拓扑链路/策略 |
-| 5.1 | 只有小场景测试，无大规模压测 | ✅ 成立（抽查） | `layers_*_test.go` 均为手工小图；未见万级随机拓扑套件 |
-| 5.2 导出语义 | ✅ 已补齐 | `TopologyExport` 增加 `conflicts`、`policy_unknown_subnets`、`stats`、`generated_at`；策略保留 L4/元数据；内部调试字段仍是有损子集。测试：`TestMergedTopologyCarriesSemantics` |
-| 5.1 缺少大图压测 | ✅ 基准已加 | `layers_bench_test.go`：1024 节点构建、1024 链查询、256 密集查询；dl360（Xeon E5-2695 v4）约 5.9ms / 68µs / 396µs |
-| 5.2 | 导出 JSON 丢失内部语义 | ◐ **基本成立** | `exportFromFacts` 只导出 Host/Policy 子集，调试字段/来源/置信度不导出；需按“兼容 srd-roc 的刻意子集”表述 |
+| 5.1 | 只有小场景测试，无大规模压测 | ◐ 部分 | `layers_bench_test.go`：1024 构建/链查询、256 密集查询；**万级随机图未做** |
+| 5.2 | 导出 JSON 丢失内部语义 | ✅ 已完成 | `TopologyExport` 含 `conflicts/policy_unknown_subnets/stats/generated_at`；Host/Policy 调试字段仍是有损子集（刻意兼容 srd-roc） |
 | 5.3 | 文档高估真实网络仿真能力 | ✅ 成立 | 缺陷文档本身已列出边界；现行白皮书应显式声明 L4/NAT/LPM/置信度缺失 |
 
-**统计**：16 ✅、2 ◐、1 ❌。
+**统计（2026-11-30 更新）**：✅ 11、◐ 4、⏳ 3、❌ 1（2.2 不成立）。
 
 ## 2. 对缺陷清单的两处修正
 
@@ -93,18 +94,29 @@
 - 本文不改代码；若进入实现，建议按 P0→P1 顺序，每项先补失败用例再改行为。
 
 
-## 6. 整改进度（2026-11-28）
+## 6. 整改进度（2026-11-30）
 
 | 项 | 状态 | 实现 / 说明 |
 |---|---|---|
-| 2.1 深度耗尽 | ✅ 已完成 | `HostReachable` 截断时返回 `probable` + `Unknowns=["max_hops_exhausted"]`；仅在前沿仍有未访问邻居时标记，真实无路径仍 `blocked`。测试：`layers_depth_test.go` |
-| 2.5 最长前缀路由 | ◐ 查询辅助完成 | `HostFacts.Routes` + `LayeredGraph.LookupRoute`（最长前缀、同前缀按 metric）；尚未接入 `HostReachable`/ACL 首匹配。测试：`TestLookupRouteLongestPrefix` / `TestLookupRouteMetricTieBreak` |
-| 3.1 合并冲突（全局策略） | ✅ 已完成 | `topology.PolicyConflict` + `LayeredGraph.SetPolicyConflicts`；merge 保留 allow/deny 双方并记录 `allow_sources/deny_sources`；冲突对路径返回 `probable`；`CheckMerged.Conflicts` 暴露。测试：`merge_conflict_test.go` |
-| 4.1/4.2 时间轴/单条置信度 | ✅ 完成（模型+判定） | `HostFacts/PolicyRule/HostFact/PolicyFact` 增加 `ObservedAt/ValidUntil/Confidence`；过期事实过滤；merge 保留最新观测/最早过期/最小正置信度；`Confidence < threshold` 的主机/策略判 `probable`。测试：`TestExpiredHostAndPolicyAreFiltered`、`TestLowConfidenceHostDowngrades`、`TestLowConfidencePolicyDoesNotBlock`、`TestMergePreservesMetadata`；agent 策略规则与心跳 Host 事实均已填充 `ObservedAt/Confidence`，HostFact→TopoNode→HostFact 全链路保留 |
-| 3.3 上报截断静默 | ✅ 已完成 | `NodeReport` 增加 `Truncated/DroppedHosts/DroppedPolicies`；`collectFacts` 返回丢弃计数；测试：`TestCollectFactsTruncationVisible` |
-| 3.2 master 只合并不校验 | ✅ 已完成 | `ValidateNodeReport` 校验 node_id、主机 ID、IP/CIDR、端口、协议与上限；master POST 返回 400。测试：`TestValidateNodeReport*` |
-| 3.4 来源溯源 | ✅ 已完成 | `HostFact/PolicyFact.SourceNodes`；合并与 `TopologyExport` 保留来源。测试：`TestMergeProvenanceIsPreserved` |
-| 1.2 L4 协议/端口 | ✅ 完成（基础） | `PolicyRule/PolicyFact/TopoPolicyRule` 增加 L4 字段；`HostReachableFlow`；federation 合并/冲突按 L4 区分；agent nft/iptables 解析基础 tcp/udp 端口，复杂模块仍“不猜”。测试：`TestHostReachableFlowPorts`、`TestDifferentPortsDoNotConflict`、`TestParseNftL4Ports`、`TestParseIptablesL4Ports` |
-| 1.4 全局 `policyKnown` | ✅ 已完成（按子网范围） | `BuildLayeredGraphWithPolicyScope` + `PolicyUnknownSubnets`；联邦按未知节点的主机子网标记 unknown，跨未知子网判 probable。测试：`TestPartialPolicyUnknownBySubnet` / `TestMergePartialPolicyUnknown` |
-| 3.1 host 级 inbound/outbound 冲突 | ✅ 已完成 | merge 按 `(host,direction,from,to)` 收集 allow/deny；`PolicyConflict.Host/Direction` 暴露；路径经过冲突主机判 `probable`。测试：`TestHostLevelPolicyConflict` |
+| 1.1 自动推导广播域/网关 | ⏳ 未做 | `BuildLayeredGraph` 仍只消费 `Subnets/VLANs/Zone`；无 ARP→VLAN、路由表→网关链路推导 |
+| 1.2 L4 协议/端口 | ✅ 完成（基础） | L4 字段贯通模型/查询/agent；`HostReachableFlow` 与联邦冲突按 L4 区分；复杂模块仍“不猜” |
+| 1.3 Zone 默认隔离 | ⏳ 未做 | `Zone` 只参与 `CriticalityForZone`，不生成域间默认 deny |
+| 1.4 部分 `policyKnown` | ✅ 已完成 | `BuildLayeredGraphWithPolicyScope` + `PolicyUnknownSubnets`；跨未知子网判 probable |
+| 2.1 深度耗尽 | ✅ 已完成 | 耗尽返回 `probable` + `max_hops_exhausted`；真实无路径仍 blocked |
+| 2.2 “只返回最优路径” | ❌ 不成立 | DFS 已枚举所有简单路径；`Best` 只是展示选择 |
+| 2.3 conntrack | ◐ 部分 | `Flow.State` 支持 new/established/related/invalid；agent 已上报 invalid/related；**超时/完整状态机未做** |
+| 2.4 NAT | ◐ 部分 | 仅 **DNAT 外部别名**（External 作为主机别名子网）；**SNAT/双向/策略翻译未做** |
+| 2.5 最长前缀路由 | ◐ 部分 | `HostFacts.Routes` + `LookupRoute` 已实现；**未接入 HostReachable/ACL 首匹配** |
+| 3.1 合并冲突 | ✅ 已完成 | 全局与 host 级 allow/deny 冲突保留双方并判 probable；来源可追溯 |
+| 3.2 master 上报校验 | ✅ 已完成 | `ValidateNodeReport` 校验 node_id/主机/CIDR/端口/协议/上限；invalid 返回 400 |
+| 3.3 上报截断 | ✅ 已完成 | `Truncated/DroppedHosts/DroppedPolicies` 可见，不再静默切片 |
+| 3.4 来源溯源 | ✅ 已完成 | `SourceNodes` 在合并与导出中保留 |
+| 4.1 时间轴 | ✅ 已完成 | `ObservedAt/ValidUntil` 贯通 Host/Policy；过期事实过滤；Host/策略均打点 |
+| 4.2 单条置信度 | ✅ 已完成 | `Confidence` 贯通；低于阈值判 probable；agent 策略规则填 1.0、心跳 Host 事实打点 |
+| 4.3 SRD→拓扑反向耦合 | ⏳ 未做 | SRD 故障/风险结果未回写链路状态或策略 |
+| 5.1 大图压测 | ◐ 部分 | `layers_bench_test.go`：1024 构建/链查询、256 密集查询；**万级随机图/路径爆炸基准未做** |
+| 5.2 导出语义 | ✅ 已完成 | `TopologyExport` 含 conflicts/unknown/stats/generated_at；内部调试字段仍是有损子集（刻意） |
+| 5.3 文档边界 | ✅ 已完成 | 设计文档已列支持/不支持边界，明确不声称完整网络仿真 |
 
+**统计（19 条原始陈述）**：✅ 11、◐ 4、⏳ 3、❌ 1（2.2 不成立）。  
+**说明**：2.3/2.4/2.5 是能力边界而非“已完整实现”；1.1/1.3/4.3 仍是未做项。
