@@ -350,9 +350,32 @@ go build -tags "securemode,heartbeat,commander,policy,cti,assessor,attck_ext,spc
 | 进程内存读取明文 | mprotect 只读页 + 反调试 + SHA-256 基线 | **runtime hardening，非防篡改保证** |
 | 伪造 agent 登记 | 证书指纹主键 + 传输层校验 | 防线压到传输层 |
 
-> **非目标（YAGNI）**：不做 TPM/系统 keyring 集成；不做多用户密码体系（单密码即解锁唯一途径）；不做 agent 与 kernel 之间的加密配置同步（agent 配置独立保护）；不重新实现身份认证（复用 mTLS）；不承诺内存防篡改保证；agent 密码不作长期凭据。
+> **非目标（YAGNI）**：不做多用户密码体系（单密码即解锁唯一途径）；不做 agent 与 kernel 之间的加密配置同步（agent 配置独立保护）；不重新实现身份认证（复用 mTLS）；不承诺内存防篡改保证；agent 密码不作长期凭据。
 
 ---
+
+## 11.1 TPM 强制绑定（2026-11-30）
+
+Secure Mode 现在在 **kernel 与 agent 两侧都强制**使用 TPM 2.0 保护解锁密码：
+
+- 启动 `-tags securemode` 的内核时，`initSecureMode` 调用 `Controller.EnableTPM()`；
+  找不到 `/dev/tpmrm0` 或 `/dev/tpm0` 即**启动失败**（fail-closed），不会退化为纯密码模式。
+- 进入 run 模式时，run-mode 密码通过 TPM SRK **seal** 为 `securemode.tpm`（0600）；
+  `mode unlock`、`mode exit`、`mode set-password` 都必须先 **unseal** 并与密码做常量时间比较。
+- run 模式重启时，缺少 `securemode.tpm` 或 unseal 失败都会拒绝解锁。
+- sealed object 使用 `fixedTPM|fixedParent|userWithAuth`，只能在同一 TPM 上 unseal。
+- 非 Linux 平台或没有 TPM 的平台：Secure Mode 不可用（构建可过，启动 fail-closed）。
+- agent 侧：首次加密前把 ephemeral 密码 seal 到 `agent.ini.tpm`；解锁/退出/轮换/自恢复前 unseal 校验；`agent.ini.enc` 脱离本机 TPM 无法解锁。
+
+**验证**：dl360gen9 上用 `swtpm` 软件 TPM 跑通真实 seal/unseal：
+`ASSCOR_TPM_PATH=/tmp/swtpm.sock TestRealTPMSealUnseal`。
+
+**边界**：
+
+- 当前未绑定 PCR 策略（不是远程证明）；只证明“同一 TPM 才能解封”；
+- TPM 丢失/更换后无法自动恢复，需要显式恢复流程；
+- `ASSCOR_TPM_PATH` 仅用于测试/无硬件 TPM 的部署，生产应使用硬件 TPM；
+- 密码仍经 argon2id 派生用于文件加密，TPM 绑定的是解锁凭据，不替代 AES-GCM。
 
 ## 12. 参考
 

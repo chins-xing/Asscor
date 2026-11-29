@@ -233,10 +233,21 @@ config-set <key> <value>
 
 ## 14. 非目标（YAGNI）
 
-- 不做 TPM/系统 keyring 集成（已选择哈希校验 + 信封加密）。
+- ~~不做 TPM/系统 keyring 集成~~（2026-11-30 起改为强制 TPM 绑定；见文末“TPM 绑定”）。
 - 不做多用户密码体系；单密码即解锁唯一途径。
 - 不对 agent 与 kernel 之间的加密配置同步做额外设计（agent 配置独立保护）。
 - **agent 端不做运行时配置修改能力**：agent 本地 CLI 无模式切换/配置修改命令；配置变更一律经内核 CLI 下发（内核托管模式）。
 - **不重新实现身份认证**（评审 P1-2）：securemode 完全复用现有 mTLS 身份体系，不建第二套认证。
 - **不承诺内存防篡改保证**（评审 P1-3）：mprotect/anti-debug 定位为 runtime hardening，对抗内核级攻击者不构成保证。
 - **agent 密码不是长期秘密**（评审 P1-1）：仅作临时解锁秘密，随进程重启自然轮换。
+
+
+## TPM 绑定（2026-11-30 更新）
+
+- Secure Mode 启动必须成功 `EnableTPM()`；无 TPM 直接失败。
+- run-mode 密码 seal 到 TPM SRK；Enter/Unlock/Exit/SetPassword 均强制 unseal 校验。
+- agent 侧把 ephemeral 密码 seal 到 `agent.ini.tpm`；解锁/退出/轮换/自恢复前 unseal 校验。
+- sealed blob：`<data_dir>/securemode.tpm`，0600。
+- `ASSCOR_TPM_PATH` 可指定 TPM 设备/Unix socket（swtpm 验证用）。
+- 未实现 PCR policy/远程证明；TPM 丢失需人工恢复。
+
