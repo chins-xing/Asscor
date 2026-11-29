@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -25,6 +27,12 @@ const (
 	// maxInFlight bounds simultaneous handlers; excess requests get 503 instead
 	// of each allocating a multi-MB response buffer.
 	maxInFlight = 64
+	// maxConnections caps accepted TCP connections. Idle keep-alive floods
+	// reached 15k in red-team testing with no effect; this keeps a hard bound.
+	maxConnections   = 512
+	defaultPageLimit = 32
+	maxPageLimit     = 64
+	maxResponseBytes = 8 << 20
 )
 
 // MasterServer is the master kernel's HTTP collection endpoint:
@@ -44,6 +52,9 @@ type MasterServer struct {
 
 	limiter *kernel.RateLimiter
 	sem     chan struct{}
+	allowed map[string]bool
+	connMu  sync.Mutex
+	conns   map[net.Conn]struct{}
 
 	mu  sync.Mutex
 	ln  net.Listener
@@ -66,6 +77,7 @@ func NewMasterServer(collector *Collector, listenAddr, token string) *MasterServ
 		// Audit D-11: conservative per-IP quota for the collection endpoint.
 		limiter: kernel.NewRateLimiter(50, 100, nil),
 		sem:     make(chan struct{}, maxInFlight),
+		conns:   make(map[net.Conn]struct{}),
 	}
 }
 
@@ -75,6 +87,45 @@ func (m *MasterServer) SetWriteToken(token string) {
 	m.mu.Lock()
 	m.writeToken = token
 	m.mu.Unlock()
+}
+
+// SetAllowedNodes restricts accepted report node IDs. Empty means
+// compatibility mode (any validated node ID); production masters should set a
+// node allowlist so a bearer write token cannot impersonate arbitrary domains.
+func (m *MasterServer) SetAllowedNodes(nodes []string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if len(nodes) == 0 {
+		m.allowed = nil
+		return
+	}
+	m.allowed = make(map[string]bool, len(nodes))
+	for _, n := range nodes {
+		if n = strings.TrimSpace(n); n != "" {
+			m.allowed[n] = true
+		}
+	}
+}
+
+func (m *MasterServer) nodeAllowed(id string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.allowed == nil || m.allowed[id]
+}
+
+func (m *MasterServer) trackConn(c net.Conn, state http.ConnState) {
+	m.connMu.Lock()
+	defer m.connMu.Unlock()
+	switch state {
+	case http.StateNew:
+		if len(m.conns) >= maxConnections {
+			_ = c.Close()
+			return
+		}
+		m.conns[c] = struct{}{}
+	case http.StateClosed, http.StateHijacked:
+		delete(m.conns, c)
+	}
 }
 
 // Collector exposes the collector (the kernel plugin hands it to the CLI).
@@ -89,6 +140,7 @@ func (m *MasterServer) Start() error {
 	}
 	srv := &http.Server{
 		Handler:           m.Handler(),
+		ConnState:         m.trackConn,
 		MaxHeaderBytes:    maxHeaderBytes,
 		ReadHeaderTimeout: 5 * time.Second,
 		// Audit D-06: bound the whole exchange, not just headers. Without
@@ -227,6 +279,10 @@ func (m *MasterServer) handleReport(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusBadRequest, "invalid report: "+err.Error())
 		return
 	}
+	if !m.nodeAllowed(report.NodeID) {
+		writeJSONError(w, http.StatusForbidden, "node_id is not in the federation allowlist")
+		return
+	}
 	if err := m.collector.Apply(report); err != nil {
 		writeJSONError(w, http.StatusBadRequest, err.Error())
 		return
@@ -251,11 +307,61 @@ func (m *MasterServer) handleNodes(w http.ResponseWriter, r *http.Request) {
 	}
 
 	nodes := m.collector.Nodes()
-	writeJSON(w, http.StatusOK, map[string]any{
-		"count":      len(nodes),
+	limit, offset := pageParams(r)
+	end := offset + limit
+	if offset > len(nodes) {
+		offset = len(nodes)
+	}
+	if end > len(nodes) {
+		end = len(nodes)
+	}
+	page := nodes[offset:end]
+	next := 0
+	if end < len(nodes) {
+		next = end
+	}
+	writeJSONBounded(w, http.StatusOK, map[string]any{
+		"count":      len(page),
+		"total":      len(nodes),
+		"limit":      limit,
+		"offset":     offset,
+		"next":       next,
 		"updated_at": m.collector.LastUpdated(),
-		"nodes":      nodes,
+		"nodes":      page,
 	})
+}
+
+func pageParams(r *http.Request) (limit, offset int) {
+	limit = defaultPageLimit
+	if v := r.URL.Query().Get("limit"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n > 0 {
+			limit = n
+		}
+	}
+	if limit > maxPageLimit {
+		limit = maxPageLimit
+	}
+	if v := r.URL.Query().Get("offset"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n >= 0 {
+			offset = n
+		}
+	}
+	return limit, offset
+}
+
+func writeJSONBounded(w http.ResponseWriter, status int, v any) {
+	b, err := json.Marshal(v)
+	if err != nil {
+		http.Error(w, "encode error", http.StatusInternalServerError)
+		return
+	}
+	if len(b) > maxResponseBytes {
+		http.Error(w, "response too large; use pagination", http.StatusRequestEntityTooLarge)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_, _ = w.Write(b)
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -312,6 +418,14 @@ func (m *MasterServer) handleExport(w http.ResponseWriter, r *http.Request) {
 	if m.collector != nil {
 		reports = m.collector.Nodes()
 	}
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(MergedTopology(reports))
+	limit, offset := pageParams(r)
+	if offset > len(reports) {
+		offset = len(reports)
+	}
+	end := offset + limit
+	if end > len(reports) {
+		end = len(reports)
+	}
+	reports = reports[offset:end]
+	writeJSONBounded(w, http.StatusOK, MergedTopology(reports))
 }

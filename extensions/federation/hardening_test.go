@@ -1,0 +1,83 @@
+package federation
+
+import (
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+func TestNodesPaginationAndAllowlist(t *testing.T) {
+	m := NewMasterServer(nil, "127.0.0.1:0", "tok")
+	m.SetAllowedNodes([]string{"n1", "n2"})
+	for _, id := range []string{"n1", "n2"} {
+		body := fmt.Sprintf(`{"node_id":%q,"avg_ssam":1}`, id)
+		req := httptest.NewRequest(http.MethodPost, ReportPath, strings.NewReader(body))
+		req.Header.Set(TokenHeader, "tok")
+		rr := httptest.NewRecorder()
+		m.Handler().ServeHTTP(rr, req)
+		if rr.Code != http.StatusOK {
+			t.Fatalf("report %s: %d", id, rr.Code)
+		}
+	}
+	bad := httptest.NewRequest(http.MethodPost, ReportPath, strings.NewReader(`{"node_id":"evil","avg_ssam":100}`))
+	bad.Header.Set(TokenHeader, "tok")
+	rr := httptest.NewRecorder()
+	m.Handler().ServeHTTP(rr, bad)
+	if rr.Code != http.StatusForbidden {
+		t.Fatalf("disallowed node = %d, want 403", rr.Code)
+	}
+
+	req := httptest.NewRequest(http.MethodGet, NodesPath+"?limit=1&offset=1", nil)
+	req.Header.Set(TokenHeader, "tok")
+	rr = httptest.NewRecorder()
+	m.Handler().ServeHTTP(rr, req)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("nodes = %d", rr.Code)
+	}
+	body := rr.Body.String()
+	for _, want := range []string{`"count":1`, `"total":2`, `"next":0`, `"n2"`} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("body %s missing %s", body, want)
+		}
+	}
+}
+
+func TestValidateFieldCaps(t *testing.T) {
+	subs := make([]string, 33)
+	for i := range subs {
+		subs[i] = "10.0.0.0/24"
+	}
+	if err := ValidateNodeReport(NodeReport{NodeID: "ok", HostFacts: []HostFact{{ID: "h", Subnets: subs}}}); err == nil {
+		t.Fatal("too many subnets must be rejected")
+	}
+	zones := map[string]ZoneSummary{}
+	for i := 0; i < 257; i++ {
+		zones[fmt.Sprintf("z%d", i)] = ZoneSummary{}
+	}
+	if err := ValidateNodeReport(NodeReport{NodeID: "ok", Zones: zones}); err == nil {
+		t.Fatal("too many zones must be rejected")
+	}
+}
+
+func TestParseAllowedNodes(t *testing.T) {
+	cfg, err := ParseConfig(func(k string) string {
+		if k == "federation.role" {
+			return "master"
+		}
+		if k == "federation.allowed_nodes" {
+			return "nk1, nk2,nk3"
+		}
+		if k == "federation.token" {
+			return "tok"
+		}
+		return ""
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.AllowedNodes) != 3 || cfg.AllowedNodes[1] != "nk2" {
+		t.Fatalf("allowed nodes = %#v", cfg.AllowedNodes)
+	}
+}

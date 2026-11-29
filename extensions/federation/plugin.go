@@ -158,6 +158,7 @@ func (p *Plugin) Start(ctx context.Context) error {
 		collector := NewCollector()
 		server := NewMasterServer(collector, cfg.ListenAddr, cfg.Token)
 		server.SetWriteToken(cfg.WriteToken)
+		server.SetAllowedNodes(cfg.AllowedNodes)
 		if err := server.Start(); err != nil {
 			// Degraded, not fatal: a busy :5099 must never take the whole
 			// kernel down (the demo master also hosts unrelated plugins). The

@@ -37,6 +37,9 @@ func ValidateNodeReport(r NodeReport) error {
 	if math.IsNaN(r.AvgSSAM) || math.IsInf(r.AvgSSAM, 0) || r.AvgSSAM < 0 || r.AvgSSAM > 100 {
 		return fmt.Errorf("avg_ssam out of range: %v", r.AvgSSAM)
 	}
+	if len(r.Zones) > 256 {
+		return fmt.Errorf("too many zones: %d > 256", len(r.Zones))
+	}
 	if len(r.HostFacts) > MaxHostFacts {
 		return fmt.Errorf("too many host facts: %d > %d", len(r.HostFacts), MaxHostFacts)
 	}
@@ -46,6 +49,15 @@ func ValidateNodeReport(r NodeReport) error {
 	for i, h := range r.HostFacts {
 		if strings.TrimSpace(h.ID) == "" {
 			return fmt.Errorf("host_facts[%d].id is required", i)
+		}
+		if len(h.ID) > 128 {
+			return fmt.Errorf("host_facts[%d].id too long", i)
+		}
+		if len(h.IPs) > 16 {
+			return fmt.Errorf("host %q: too many ips", h.ID)
+		}
+		if len(h.Subnets) > 32 {
+			return fmt.Errorf("host %q: too many subnets", h.ID)
 		}
 		for _, ip := range h.IPs {
 			if net.ParseIP(strings.TrimSpace(ip)) == nil {

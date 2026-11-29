@@ -79,6 +79,7 @@ type Config struct {
 	RequestTimeout   time.Duration
 	Token            string
 	WriteToken       string
+	AllowedNodes     []string
 }
 
 // Defaults returns the effective defaults used when the section is absent or
@@ -170,6 +171,13 @@ func ParseConfig(get func(string) string) (Config, error) {
 	}
 	cfg.Token = get("federation.token")
 	cfg.WriteToken = get("federation.write_token")
+	if raw := strings.TrimSpace(get("federation.allowed_nodes")); raw != "" {
+		for _, n := range strings.Split(raw, ",") {
+			if n = strings.TrimSpace(n); n != "" {
+				cfg.AllowedNodes = append(cfg.AllowedNodes, n)
+			}
+		}
+	}
 	if v := strings.TrimSpace(get("federation.snapshot_interval_sec")); v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil || n <= 0 {
