@@ -2,6 +2,7 @@ package federation
 
 import (
 	"errors"
+	"fmt"
 	"sort"
 	"strings"
 	"sync"
@@ -39,6 +40,8 @@ func NewMasterState() *MasterState { return NewCollector() }
 // sorted by node_id).
 func (c *Collector) GetNodes() []NodeReport { return c.Nodes() }
 
+var ErrTooManyNodes = fmt.Errorf("federation: node registry full (%d nodes)", MaxCollectedNodes)
+
 // Apply stores/updates one node report. It validates the node identity and
 // stamps ReceivedAt (master clock) so a node with a skewed clock cannot hide
 // when the master last heard from it.
@@ -46,6 +49,9 @@ func (c *Collector) Apply(r NodeReport) error {
 	r.NodeID = strings.TrimSpace(r.NodeID)
 	if r.NodeID == "" {
 		return ErrMissingNodeID
+	}
+	if _, exists := c.nodes[r.NodeID]; !exists && len(c.nodes) >= MaxCollectedNodes {
+		return ErrTooManyNodes
 	}
 	now := time.Now().UTC()
 	if r.ReportedAt.IsZero() {

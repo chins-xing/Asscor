@@ -17,7 +17,15 @@ import (
 // maxReportBody caps the POST body (aggregate summary only — a few KiB is
 // already generous; the cap keeps a rogue node from streaming the master
 // out of memory).
-const maxReportBody = 1 << 20 // 1 MiB
+const (
+	maxReportBody = 256 << 10 // 256 KiB (temporary DoS patch)
+	// maxHeaderBytes bounds the request line + headers. A 900KB /federation/check
+	// URL was enough to pin memory per connection during red-team round 4.
+	maxHeaderBytes = 32 << 10
+	// maxInFlight bounds simultaneous handlers; excess requests get 503 instead
+	// of each allocating a multi-MB response buffer.
+	maxInFlight = 64
+)
 
 // MasterServer is the master kernel's HTTP collection endpoint:
 //
@@ -34,6 +42,7 @@ type MasterServer struct {
 	token      string
 
 	limiter *kernel.RateLimiter
+	sem     chan struct{}
 
 	mu  sync.Mutex
 	ln  net.Listener
@@ -55,6 +64,7 @@ func NewMasterServer(collector *Collector, listenAddr, token string) *MasterServ
 		token:      token,
 		// Audit D-11: conservative per-IP quota for the collection endpoint.
 		limiter: kernel.NewRateLimiter(50, 100, nil),
+		sem:     make(chan struct{}, maxInFlight),
 	}
 }
 
@@ -70,6 +80,7 @@ func (m *MasterServer) Start() error {
 	}
 	srv := &http.Server{
 		Handler:           m.Handler(),
+		MaxHeaderBytes:    maxHeaderBytes,
 		ReadHeaderTimeout: 5 * time.Second,
 		// Audit D-06: bound the whole exchange, not just headers. Without
 		// these a slow/idle client can pin a connection (slowloris).
@@ -127,7 +138,19 @@ func (m *MasterServer) Handler() http.Handler {
 	mux.HandleFunc(NodesPath, m.handleNodes)
 	mux.HandleFunc("/federation/check", m.handleCheck)
 	mux.HandleFunc("/federation/export", m.handleExport)
-	return m.rateLimited(mux)
+	return m.limitedConcurrency(m.rateLimited(mux))
+}
+
+func (m *MasterServer) limitedConcurrency(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case m.sem <- struct{}{}:
+			defer func() { <-m.sem }()
+			next.ServeHTTP(w, r)
+		default:
+			http.Error(w, "too many in-flight requests", http.StatusServiceUnavailable)
+		}
+	})
 }
 
 // rateLimited applies a per-IP token bucket to every federation endpoint.
@@ -232,6 +255,10 @@ func (m *MasterServer) handleCheck(w http.ResponseWriter, r *http.Request) {
 	dst := r.URL.Query().Get("dst")
 	if src == "" || dst == "" {
 		http.Error(w, "missing src/dst", http.StatusBadRequest)
+		return
+	}
+	if len(src) > 512 || len(dst) > 512 {
+		http.Error(w, "src/dst too long (max 512)", http.StatusBadRequest)
 		return
 	}
 	var reports []NodeReport

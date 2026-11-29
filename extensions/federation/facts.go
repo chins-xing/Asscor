@@ -48,6 +48,6 @@ type PolicyFact struct {
 
 // MAX_HOST_FACTS / MAX_POLICY_FACTS 限制单节点上报体积（demo 级防滥用）。
 const (
-	MaxHostFacts   = 2000
-	MaxPolicyFacts = 5000
+	MaxHostFacts   = 256
+	MaxPolicyFacts = 256
 )
