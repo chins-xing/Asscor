@@ -1,23 +1,34 @@
 package securemode
 
 import (
-	"bytes"
 	"fmt"
 	"os"
 	"testing"
 )
 
-type fakeTPM struct{ data []byte }
+type fakeTPM struct {
+	data  []byte
+	blobs map[string][]byte
+	bad   bool
+}
 
 func (f *fakeTPM) Seal(data []byte) ([]byte, error) {
+	if f.blobs == nil {
+		f.blobs = map[string][]byte{}
+	}
+	blob := append([]byte(nil), data...)
 	f.data = append([]byte(nil), data...)
-	return append([]byte(nil), data...), nil
+	f.blobs[string(blob)] = append([]byte(nil), data...)
+	return blob, nil
 }
 func (f *fakeTPM) Unseal(blob []byte) ([]byte, error) {
-	if !bytes.Equal(blob, f.data) {
-		return nil, fmt.Errorf("sealed blob mismatch")
+	if f.bad {
+		return []byte("other"), nil
 	}
-	return append([]byte(nil), f.data...), nil
+	if v, ok := f.blobs[string(blob)]; ok {
+		return append([]byte(nil), v...), nil
+	}
+	return nil, fmt.Errorf("sealed blob mismatch")
 }
 
 func TestTPMRequiredWithoutBinderFailsClosed(t *testing.T) {
@@ -58,7 +69,7 @@ func TestControllerTPMBindingEnterUnlockExit(t *testing.T) {
 		t.Fatal(err)
 	}
 	// A different TPM binding must be rejected even with the right password.
-	tpm.data = []byte("other")
+	tpm.bad = true
 	if err := c2.ExitRun("pw"); err == nil {
 		t.Fatal("exit must fail when TPM binding does not match")
 	}
@@ -120,6 +131,32 @@ func TestSetPasswordResealsTPM(t *testing.T) {
 		t.Fatalf("sealed data = %q, want new", tpm.data)
 	}
 	if err := c.ExitRun("new"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRealTPMKernelBinding(t *testing.T) {
+	path := os.Getenv("ASSCOR_TPM_PATH")
+	if path == "" {
+		t.Skip("ASSCOR_TPM_PATH not set")
+	}
+	b, err := NewTPM(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := newTestController(t)
+	c.TPM = b
+	c.TPMRequired = true
+	if err := c.EnterRun("pw"); err != nil {
+		t.Fatal(err)
+	}
+	if c.KernelBindingHash() == "" {
+		t.Fatal("kernel hash not bound")
+	}
+	if err := c.VerifyKernelBinding(); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.ExitRun("pw"); err != nil {
 		t.Fatal(err)
 	}
 }

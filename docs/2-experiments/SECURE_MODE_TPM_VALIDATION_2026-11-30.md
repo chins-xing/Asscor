@@ -58,6 +58,27 @@ GOOS=linux GOARCH=amd64 go build -tags securemode ./internal/securemode
 GOOS=linux GOARCH=amd64 go build -tags securemode,... ./cmd/kernel
 ```
 
+
+## 内核二进制哈希绑定
+
+- 首进运行模式 seal `SLSA?`（实际为 SHA-256）到 `securemode-kernel.tpm`；
+- 启动/进入前 `verifyKernelLocked` 对比当前 `os.Executable()` 哈希；
+- 运行中 `StartKernelIntegrityGuard` 周期校验，失败回调 main 停止 kernel；
+- 管理密码可 `RebindKernel`。
+
+测试：
+
+```text
+PASS TestKernelBindingMismatchRequiresAdmin
+PASS TestKernelIntegrityGuardFiresOnMismatch
+PASS TestRealTPMKernelBinding   (swtpm)
+```
+
+## 联邦上报
+
+`NodeReport` 增加 `kernel_hash` 与 `integrity_error`，节点上报主 kernel 可见。
+**未完成**：主 kernel 触发后跨节点停止、节点 kernel 带动 agent 停机的分布式链路。
+
 ## 边界
 
 - 未绑定 PCR/远程证明：只保证“同一 TPM 才能 unseal”，不证明启动链完整；
