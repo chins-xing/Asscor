@@ -1,7 +1,9 @@
 package agent
 
 import (
+	"crypto/subtle"
 	"fmt"
+	"os"
 	"strings"
 
 	apiv1 "github.com/chins-xing/asscor/api/v1"
@@ -31,8 +33,12 @@ func (a *Agent) secureModeMaxNoUnlock() int {
 // secureState is the agent's secure-mode runtime state. It is nil when the
 // securemode build tag is off (cmd/agent agentSecureVault returns nil), so
 // default builds behave exactly as before.
+var newAgentTPM = securemode.NewPlatformTPM
+var requireAgentTPMBinding = true
+
 type secureState struct {
 	vault    *securemode.Vault
+	tpm      securemode.TPMBinder
 	password string // ephemeral unlock secret; memory only, never persisted (spec §3.1/P1-1)
 	reported bool   // password already accepted by the kernel
 	locked   bool   // run-mode restart: awaiting the kernel-issued password
@@ -60,26 +66,39 @@ func (a *Agent) InitSecureMode(vault *securemode.Vault) error {
 	if a.cfg.TLSSkipVerify {
 		return fmt.Errorf("secure mode requires verified mTLS: --tls-skip-verify is set, which would expose the ephemeral unlock secret to an impersonated kernel; remove --tls-skip-verify and configure proper certificates")
 	}
+	var tpm securemode.TPMBinder
+	if requireAgentTPMBinding {
+		var err error
+		tpm, err = newAgentTPM()
+		if err != nil {
+			return fmt.Errorf("secure mode requires TPM: %w", err)
+		}
+	}
 	switch {
 	case vault.HasPlaintext() && vault.IsEncrypted():
 		// Crash residue: plaintext + .enc both present. Manual recovery
 		// required (matches Controller.Startup's fail-closed semantics).
 		return fmt.Errorf("secure mode: crash residue on %s (plaintext and .enc both present) — manual recovery required", vault.ConfigPath)
 	case vault.HasPlaintext():
-		a.secure = &secureState{vault: vault}
+		a.secure = &secureState{vault: vault, tpm: tpm}
 		if !a.cfg.TLSEnabled {
 			logger.WithComponent("agent").Warn("secure mode active but mTLS is disabled — the kernel cannot key the password registration on a certificate fingerprint")
 		}
 		logger.WithComponent("agent").Info("secure mode: agent config plaintext — will encrypt and report on first heartbeat")
 	case vault.IsEncrypted():
-		a.secure = &secureState{vault: vault, locked: true}
+		if requireAgentTPMBinding {
+			if _, err := os.Stat(agentTPMPath(vault)); err != nil {
+				return fmt.Errorf("secure mode: encrypted agent config has no TPM binding: %w", err)
+			}
+		}
+		a.secure = &secureState{vault: vault, tpm: tpm, locked: true}
 		if err := a.applyBootstrapFromVault(); err != nil {
 			logger.WithComponent("agent").Warn("secure mode: cannot recover bootstrap connectivity essentials", "error", err)
 		}
 		logger.WithComponent("agent").Info("secure mode: agent config encrypted — awaiting kernel-issued password (locked)")
 	default:
 		logger.WithComponent("agent").Warn("secure mode: no agent config file found (plaintext or .enc) — nothing to protect")
-		a.secure = &secureState{vault: vault}
+		a.secure = &secureState{vault: vault, tpm: tpm}
 	}
 	return nil
 }
@@ -130,6 +149,49 @@ func (a *Agent) flagExplicit(name string) bool {
 	return a.cfg.ExplicitFlags != nil && a.cfg.ExplicitFlags[name]
 }
 
+func agentTPMPath(v *securemode.Vault) string { return v.ConfigPath + ".tpm" }
+
+func (a *Agent) sealAgentPassword(password string) error {
+	if !requireAgentTPMBinding {
+		return nil
+	}
+	if a.secure == nil || a.secure.tpm == nil {
+		return fmt.Errorf("secure mode requires TPM")
+	}
+	blob, err := a.secure.tpm.Seal([]byte(password))
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(agentTPMPath(a.secure.vault), blob, 0o600)
+}
+
+func (a *Agent) verifyAgentPassword(password string) error {
+	if !requireAgentTPMBinding {
+		return nil
+	}
+	if a.secure == nil || a.secure.tpm == nil {
+		return fmt.Errorf("secure mode requires TPM")
+	}
+	blob, err := os.ReadFile(agentTPMPath(a.secure.vault))
+	if err != nil {
+		return err
+	}
+	got, err := a.secure.tpm.Unseal(blob)
+	if err != nil {
+		return err
+	}
+	if subtle.ConstantTimeCompare(got, []byte(password)) != 1 {
+		return fmt.Errorf("TPM binding does not match the supplied password")
+	}
+	return nil
+}
+
+func (a *Agent) clearAgentTPM() {
+	if a.secure != nil && a.secure.vault != nil {
+		_ = os.Remove(agentTPMPath(a.secure.vault))
+	}
+}
+
 // secureMaybeBootstrap performs the first-start secure-mode bootstrap exactly
 // once: self-generate the ephemeral password and encrypt agent.ini so the
 // first heartbeat can report the password to the kernel (spec §8.2). Deferred
@@ -152,7 +214,11 @@ func (a *Agent) secureMaybeBootstrap() error {
 	if err != nil {
 		return fmt.Errorf("secure mode: generate ephemeral password: %w", err)
 	}
+	if err := a.sealAgentPassword(pw); err != nil {
+		return fmt.Errorf("secure mode: TPM seal: %w", err)
+	}
 	if err := a.secure.vault.EncryptFile(pw); err != nil {
+		a.clearAgentTPM()
 		return fmt.Errorf("secure mode: encrypt agent config: %w", err)
 	}
 	a.secure.password = pw
@@ -234,6 +300,10 @@ func (a *Agent) executeSecureModeCommand(cmd *apiv1.Command) {
 		case "securemode_exit":
 			// Decrypt .enc back to plaintext (kernel-requested mode exit) and
 			// clear the ephemeral secret — the agent is back in default mode.
+			if err := a.verifyAgentPassword(pw); err != nil {
+				logger.WithComponent("agent").Error("securemode exit failed", "command_id", cmd.CommandId, "error", err)
+				return
+			}
 			if err := a.secure.vault.DecryptFile(pw); err != nil {
 				logger.WithComponent("agent").Error("securemode exit failed", "command_id", cmd.CommandId, "error", err)
 				return
@@ -241,8 +311,13 @@ func (a *Agent) executeSecureModeCommand(cmd *apiv1.Command) {
 			a.secure.password = ""
 			a.secure.reported = false
 			a.secure.locked = false
+			a.clearAgentTPM()
 			logger.WithComponent("agent").Info("secure mode exited — agent config restored to plaintext", "command_id", cmd.CommandId)
 		case "securemode_rotate":
+			if err := a.verifyAgentPassword(pw); err != nil {
+				logger.WithComponent("agent").Error("securemode rotate failed", "command_id", cmd.CommandId, "error", err)
+				return
+			}
 			// Re-encrypt with a fresh self-generated password and report it on
 			// the next heartbeat (spec §8.2 password rotation).
 			newPW, err := securemode.NewEphemeralPassword()
@@ -252,6 +327,10 @@ func (a *Agent) executeSecureModeCommand(cmd *apiv1.Command) {
 			}
 			if err := a.secure.vault.RotatePassword(pw, newPW); err != nil {
 				logger.WithComponent("agent").Error("securemode rotate failed", "command_id", cmd.CommandId, "error", err)
+				return
+			}
+			if err := a.sealAgentPassword(newPW); err != nil {
+				logger.WithComponent("agent").Error("securemode rotate: TPM reseal failed", "command_id", cmd.CommandId, "error", err)
 				return
 			}
 			a.secure.password = newPW
@@ -280,6 +359,9 @@ func (a *Agent) executeSecureModeCommand(cmd *apiv1.Command) {
 func (a *Agent) unlockWithPassword(pw string) error {
 	if a.secure == nil || !a.secure.locked {
 		return nil
+	}
+	if err := a.verifyAgentPassword(pw); err != nil {
+		return fmt.Errorf("secure mode unlock: %w", err)
 	}
 	plain, err := a.secure.vault.LoadCiphertext(pw)
 	if err != nil {
@@ -372,6 +454,9 @@ func (a *Agent) secureSelfRecover() error {
 		return fmt.Errorf("self-recover: read bootstrap: %w", err)
 	}
 	fresh := strings.TrimRight(boot, "\n") + "\n\n[agent]\n"
+	if err := a.sealAgentPassword(newPW); err != nil {
+		return fmt.Errorf("self-recover: TPM seal: %w", err)
+	}
 	if err := a.secure.vault.ReencryptOverwrite(newPW, []byte(fresh)); err != nil {
 		return fmt.Errorf("self-recover: re-encrypt: %w", err)
 	}
