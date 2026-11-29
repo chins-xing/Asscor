@@ -377,6 +377,23 @@ Secure Mode 现在在 **kernel 与 agent 两侧都强制**使用 TPM 2.0 保护�
 - `ASSCOR_TPM_PATH` 仅用于测试/无硬件 TPM 的部署，生产应使用硬件 TPM；
 - 密码仍经 argon2id 派生用于文件加密，TPM 绑定的是解锁凭据，不替代 AES-GCM。
 
+## 11.2 内核二进制完整性绑定（2026-11-30）
+
+第一次进入运行模式时，除了 sealed 密码，Secure Mode 还会：
+
+1. 计算当前 kernel 可执行文件的 SHA-256；
+2. 将该哈希连同绑定时间 **seal 到 TPM**，保存为 `<data_dir>/securemode-kernel.tpm`（0600）；
+3. 之后每次运行模式启动、进入运行模式前，都强制 unseal 并对比当前二进制哈希；
+4. 运行模式中由 `StartKernelIntegrityGuard` 周期校验（默认 5s）。
+
+哈希不匹配时：
+
+- 启动阶段：`Startup` 返回错误，kernel 拒绝启动；
+- 运行阶段：触发 `OnIntegrityFailure`，`cmd/kernel` 停止 gRPC 服务、执行 `k.Shutdown()` 并以非零码退出；agent 侧在 kernel 不可达后按既有重试上限退出；
+- 管理员可用 `mode rebind --password <pw>` 验证 run-mode 管理密码后重新 seal 当前哈希；这是唯一的正常重绑定入口。
+
+边界：当前不绑定 PCR/启动链，只绑定“同一 TPM + 当前二进制哈希”。
+
 ## 12. 参考
 
 - [Secure Mode 模块设计（SDD，2026-08-21）](../design/2026-08-21-secure-mode-design.md)
