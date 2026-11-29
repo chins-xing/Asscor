@@ -55,7 +55,8 @@ const (
 	// ([federation] token). It is intentionally a plain shared header — the
 	// demo security boundary is documented as "token + optional mTLS"; it is
 	// NOT a replacement for the kernel mTLS control plane.
-	TokenHeader = "X-Federation-Token"
+	TokenHeader      = "X-Federation-Token"
+	WriteTokenHeader = "X-Federation-Write-Token"
 
 	// PluginVersion is the kernel plugin version advertised via Info().
 	PluginVersion = "0.4.0"
@@ -77,6 +78,7 @@ type Config struct {
 	SnapshotInterval time.Duration // kernel→child snapshot cadence (audit A4)
 	RequestTimeout   time.Duration
 	Token            string
+	WriteToken       string
 }
 
 // Defaults returns the effective defaults used when the section is absent or
@@ -167,6 +169,7 @@ func ParseConfig(get func(string) string) (Config, error) {
 		cfg.ReportInterval = time.Duration(n) * time.Second
 	}
 	cfg.Token = get("federation.token")
+	cfg.WriteToken = get("federation.write_token")
 	if v := strings.TrimSpace(get("federation.snapshot_interval_sec")); v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil || n <= 0 {

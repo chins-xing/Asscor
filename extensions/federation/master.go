@@ -40,6 +40,7 @@ type MasterServer struct {
 	collector  *Collector
 	listenAddr string
 	token      string
+	writeToken string
 
 	limiter *kernel.RateLimiter
 	sem     chan struct{}
@@ -66,6 +67,14 @@ func NewMasterServer(collector *Collector, listenAddr, token string) *MasterServ
 		limiter: kernel.NewRateLimiter(50, 100, nil),
 		sem:     make(chan struct{}, maxInFlight),
 	}
+}
+
+// SetWriteToken requires a separate header for report writes. Empty keeps the
+// legacy demo behavior (write with the read token) for compatibility.
+func (m *MasterServer) SetWriteToken(token string) {
+	m.mu.Lock()
+	m.writeToken = token
+	m.mu.Unlock()
 }
 
 // Collector exposes the collector (the kernel plugin hands it to the CLI).
@@ -168,6 +177,17 @@ func (m *MasterServer) rateLimited(next http.Handler) http.Handler {
 	})
 }
 
+func (m *MasterServer) authorizedWrite(r *http.Request) bool {
+	m.mu.Lock()
+	writeToken := m.writeToken
+	m.mu.Unlock()
+	if writeToken == "" {
+		return m.authorized(r)
+	}
+	got := r.Header.Get(WriteTokenHeader)
+	return subtle.ConstantTimeCompare([]byte(got), []byte(writeToken)) == 1
+}
+
 func (m *MasterServer) authorized(r *http.Request) bool {
 	if m.token == "" {
 		return true
@@ -182,8 +202,15 @@ func (m *MasterServer) handleReport(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed: use POST")
 		return
 	}
-	if !m.authorized(r) {
-		writeJSONError(w, http.StatusUnauthorized, "invalid federation token")
+	if !m.authorizedWrite(r) {
+		m.mu.Lock()
+		configured := m.writeToken != ""
+		m.mu.Unlock()
+		if configured {
+			writeJSONError(w, http.StatusForbidden, "invalid federation write token")
+		} else {
+			writeJSONError(w, http.StatusUnauthorized, "invalid federation token")
+		}
 		return
 	}
 

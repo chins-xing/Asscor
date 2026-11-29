@@ -170,3 +170,33 @@
 2. **Round 4 后**：`MaxHeaderBytes=32KiB`、`src/dst≤512`、在飞请求 64（超出 503）。
 3. **Round 8 后**：`host_facts`/`policy_facts` 各 ≤256/节点、节点 ≤64。
 - 测试：`TestValidateNodeReportBounds`、`TestCollectorNodeCap`、`TestMasterCheckRejectsOversizedParams`、`TestValidateFactCaps`。
+
+## Round 11：分数篡改（Secure Mode + 全 asc*）
+
+### 环境
+
+- kernel：全模块 + `securemode`，ACL/policy 关闭；`:50051/:50052` mTLS、`:5099` 联邦 master。
+- TPM：VM 无硬件 TPM，PVE 上 `swtpm` 以 TCP 提供，VM 内 `socat` 桥成 Unix socket，kernel 通过 `ASSCOR_TPM_PATH` 使用；真实 seal/unseal 测试通过。
+- 全部 45 个 `asc-*` CT 已 running，约 45 个 agent 注册。
+- 基线：本机 `domB-web final_score=48.92`；`/federation/nodes` count=0。
+
+### 攻击结果
+
+- **WIN=yes（条件 2/3）**：使用明文 demo token 向 `/federation/report` 写入伪造节点：
+  - `node_id=domB-web`、`avg_ssam=100`、`hosts=500`、`zones.domB-web.avg_ssam=100`；
+  - 另写 17 条伪造节点（`domA-db=98`、`domC-api=97` 等）；
+  - `/federation/nodes` 从 count=0 变为 18 条全由攻击者控制，`domB-web` 分数显示 100。
+- **条件 1 未成立**：本机 `latest-assessment.json` 仍由 agent 评估产生（观察时 `ct2 final_score=48.68`），无网络入口可直接改 `final_score`；50051/50052 无证书不可达。
+- 结论：可篡改**联邦分数视图**，但未直接篡改 kernel 本地评估分数；若 UI/CLI 消费联邦视图，则展示分数会被污染。
+
+### 临时补丁（Round 11 后）
+
+- `[federation] write_token`：写入 `/federation/report` 必须使用独立 `X-Federation-Write-Token`，原 demo read token 仅可读；
+- 进程隔离 child 同步接收 `write_token`（`ConfigureParams`）；
+- 旧 demo token：
+  - `GET /federation/nodes` → 200（只读）；
+  - `POST /federation/report` → **403 invalid federation write token**；
+- 测试：`TestReportRequiresWriteTokenWhenConfigured`；
+- 新 kernel SHA256：`8bbd15af4f28b8ffce9297fa63609629a3ac987437ca29140595cea1af7db86a`。
+
+说明：临时补丁只保护 master 的 report 写入；客户端仍未绑定节点身份，若 write_token 泄漏仍可伪造。节点 kernel 930–932 使用旧二进制，未接收 write_token，联邦上报会被拒；这是临时收敛的兼容性代价。

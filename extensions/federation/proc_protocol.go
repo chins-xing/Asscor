@@ -29,6 +29,7 @@ type ConfigureParams struct {
 	MasterURL         string `json:"master_url"`
 	ListenAddr        string `json:"listen_addr"`
 	Token             string `json:"token"`
+	WriteToken        string `json:"write_token"`
 	ReportIntervalSec int    `json:"report_interval_sec"`
 }
 

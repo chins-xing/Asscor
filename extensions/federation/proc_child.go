@@ -131,6 +131,7 @@ func (s *ProcState) configure(p ConfigureParams) error {
 		ReportInterval: time.Duration(p.ReportIntervalSec) * time.Second,
 		RequestTimeout: DefaultRequestTimeout,
 		Token:          p.Token,
+		WriteToken:     p.WriteToken,
 	}
 	if s.cfg.ListenAddr == "" {
 		s.cfg.ListenAddr = DefaultListenAddr
@@ -152,6 +153,7 @@ func (s *ProcState) configure(p ConfigureParams) error {
 	case RoleMaster:
 		collector := NewCollector()
 		server := NewMasterServer(collector, cfg.ListenAddr, cfg.Token)
+		server.SetWriteToken(cfg.WriteToken)
 		if err := server.Start(); err != nil {
 			s.mu.Lock()
 			s.collector = collector
