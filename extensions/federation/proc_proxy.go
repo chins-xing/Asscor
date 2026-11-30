@@ -28,6 +28,10 @@ type procClient struct {
 
 func startProcClient(path string) (*procClient, error) {
 	cmd := exec.Command(path)
+	// The federation child owns the memory-heavy HTTP surface (5099). Keep its
+	// Go heap soft-bounded and mark it OOM-preferred so the kernel (50051/50052)
+	// survives a malicious federation request; the supervisor then restarts it.
+	cmd.Env = append(os.Environ(), "GOMEMLIMIT=512MiB")
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, err
@@ -40,7 +44,15 @@ func startProcClient(path string) (*procClient, error) {
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
+	isolateChild(cmd.Process.Pid)
 	return &procClient{cmd: cmd, stdin: stdin, stdout: bufio.NewReaderSize(stdout, 1<<20)}, nil
+}
+
+func isolateChild(pid int) {
+	path := fmt.Sprintf("/proc/%d/oom_score_adj", pid)
+	if err := os.WriteFile(path, []byte("1000"), 0o644); err != nil {
+		logger.WithComponent("federation").Warn("cannot set child oom_score_adj", "pid", pid, "error", err)
+	}
 }
 
 func (c *procClient) call(method string, params any, out any, timeout time.Duration) error {

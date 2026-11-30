@@ -13,7 +13,7 @@
 | N7 | 任意 `node_id` 可抢注/覆盖，无身份绑定 | P0 | **部分修复（per-node PSK）** | 新增 `[federation] node_secrets` / `node_secret`；配置后 report 必须用该 node 的 HMAC secret，共享 write_token 不能冒签；`TestPerNodeSecretIdentity` |
 | N8 | report 无签名/防重放 | P1 | **已修复** | `X-Federation-Timestamp` + HMAC-SHA256(write_token, ts+body)，5 分钟窗口；`TestReportRequiresWriteTokenWhenConfigured` |
 | N9 | `/federation/export` 全量、无响应上限 | P1 | **部分修复** | 分页 + 8MB 上限；未流式/未分页合并语义 |
-| N10 | 5099 与 50051/50052 同进程，OOM 一起停 | P1 | **未修复** | 需要 listener/进程资源隔离 |
+| N10 | 5099 与 50051/50052 同进程，OOM 一起停 | P1 | **部分缓解** | child 设置 `GOMEMLIMIT=512MiB` + `oom_score_adj=1000`，supervisor 重启 child；kernel 不再优先被 OOM 选中；未做 cgroup 硬限制 |
 | N11 | 持 token 慢 body 可让 federation API 503；429 可匿名触发 | P2 | **部分缓解** | 在飞 64 + 限流；503 仍可在连接保持期间出现 |
 | N12 | 节点视图无删除/TTL/重置 | P2 | **已修复** | `[federation] report_ttl_sec` + `DELETE /federation/nodes?node_id=`；`TestCollectorTTLAndDelete` |
 | N13 | 服务端证书 SAN 不含 192.168.30.50 | P3 | **未修复（低）** | mTLS 客户端证书仍有效 |
