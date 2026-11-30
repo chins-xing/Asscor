@@ -75,6 +75,9 @@ func TestParseAllowedNodes(t *testing.T) {
 		if k == "federation.token" {
 			return "tok"
 		}
+		if k == "federation.allow_plaintext" {
+			return "true"
+		}
 		return ""
 	})
 	if err != nil {

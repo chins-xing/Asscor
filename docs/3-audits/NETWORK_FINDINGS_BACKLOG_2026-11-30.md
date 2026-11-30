@@ -9,7 +9,7 @@
 | N3 | `host_facts/policy_facts` 放大到 65/77MB 响应 | P0 | **部分修复** | 每节点各 ≤256、节点 ≤64、字段/zone 上限、8MB 响应上限；`TestValidateFactCaps`、`TestValidateFieldCaps` |
 | N4 | 全量序列化 `/nodes`、`/export` 无分页 | P1 | **部分修复** | `limit/offset`（默认 32，最大 64）、`total/next`、8MB 上限；`TestNodesPaginationAndAllowlist` |
 | N5 | 空闲连接/慢连接无硬上限 | P1 | **部分修复** | `MaxConnections=512`、`ReadHeaderTimeout=5s`、在飞 64；15k 空闲测试原本无影响 |
-| N6 | demo token 明文 HTTP 传输 | P0 | **部分修复** | 新增 `[federation] tls_cert/tls_key/tls_ca`，master 可 ServeTLS、reporter 可 HTTPS；**默认仍为 HTTP，未强制** |
+| N6 | demo token 明文 HTTP 传输 | P0 | **已修复** | 非 loopback master 无 TLS 拒绝启动；`require_tls`/`tls_cert/tls_key`，reporter HTTPS/CA；lab 仅 TLS 监听，HTTP 400 |
 | N7 | 任意 `node_id` 可抢注/覆盖，无身份绑定 | P0 | **部分修复** | `allowed_nodes` allowlist + 独立 write_token；仍是 bearer secret，不是 per-node 签名 |
 | N8 | report 无签名/防重放 | P1 | **已修复** | `X-Federation-Timestamp` + HMAC-SHA256(write_token, ts+body)，5 分钟窗口；`TestReportRequiresWriteTokenWhenConfigured` |
 | N9 | `/federation/export` 全量、无响应上限 | P1 | **部分修复** | 分页 + 8MB 上限；未流式/未分页合并语义 |
