@@ -53,6 +53,32 @@ func isolateChild(pid int) {
 	if err := os.WriteFile(path, []byte("1000"), 0o644); err != nil {
 		logger.WithComponent("federation").Warn("cannot set child oom_score_adj", "pid", pid, "error", err)
 	}
+	isolateCgroup(pid)
+}
+
+func isolateCgroup(pid int) {
+	// cgroup v2: hard memory ceiling for the federation child. The kernel's
+	// 50051/50052 stay in the parent cgroup, so a federation OOM kills only
+	// this child; the supervisor restarts it.
+	if _, err := os.Stat("/sys/fs/cgroup/cgroup.controllers"); err != nil {
+		return
+	}
+	dir := "/sys/fs/cgroup/asscor-federation"
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		logger.WithComponent("federation").Warn("cannot create federation cgroup", "error", err)
+		return
+	}
+	// Best-effort enable the memory controller in the parent.
+	_ = os.WriteFile("/sys/fs/cgroup/cgroup.subtree_control", []byte("+memory"), 0o644)
+	if err := os.WriteFile(filepath.Join(dir, "memory.max"), []byte("768M"), 0o644); err != nil {
+		logger.WithComponent("federation").Warn("cannot set federation memory.max", "error", err)
+		return
+	}
+	_ = os.WriteFile(filepath.Join(dir, "memory.swap.max"), []byte("0"), 0o644)
+	_ = os.WriteFile(filepath.Join(dir, "pids.max"), []byte("64"), 0o644)
+	if err := os.WriteFile(filepath.Join(dir, "cgroup.procs"), []byte(fmt.Sprintf("%d", pid)), 0o644); err != nil {
+		logger.WithComponent("federation").Warn("cannot attach federation child to cgroup", "pid", pid, "error", err)
+	}
 }
 
 func (c *procClient) call(method string, params any, out any, timeout time.Duration) error {
