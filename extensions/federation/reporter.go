@@ -3,11 +3,16 @@ package federation
 import (
 	"bytes"
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"crypto/tls"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -21,6 +26,8 @@ type ReporterConfig struct {
 	MasterURL   string
 	NodeID      string
 	Token       string
+	WriteToken  string
+	TLSConfig   *tls.Config
 	Interval    time.Duration
 	Timeout     time.Duration
 	MaxAttempts int
@@ -82,7 +89,9 @@ func NewReporter(cfg ReporterConfig) (*Reporter, error) {
 	}
 	client := cfg.HTTPClient
 	if client == nil {
-		client = &http.Client{}
+		tr := http.DefaultTransport.(*http.Transport).Clone()
+		tr.TLSClientConfig = cfg.TLSConfig
+		client = &http.Client{Transport: tr}
 	}
 
 	return &Reporter{
@@ -154,6 +163,15 @@ func (r *Reporter) postOnce(ctx context.Context, payload []byte) error {
 	req.Header.Set("Content-Type", "application/json")
 	if r.cfg.Token != "" {
 		req.Header.Set(TokenHeader, r.cfg.Token)
+	}
+	if r.cfg.WriteToken != "" {
+		ts := strconv.FormatInt(time.Now().Unix(), 10)
+		mac := hmac.New(sha256.New, []byte(r.cfg.WriteToken))
+		mac.Write([]byte(ts))
+		mac.Write([]byte("\n"))
+		mac.Write(payload)
+		req.Header.Set(TimestampHeader, ts)
+		req.Header.Set(SignatureHeader, hex.EncodeToString(mac.Sum(nil)))
 	}
 
 	resp, err := r.httpClient.Do(req)

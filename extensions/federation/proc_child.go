@@ -133,6 +133,9 @@ func (s *ProcState) configure(p ConfigureParams) error {
 		Token:          p.Token,
 		WriteToken:     p.WriteToken,
 		AllowedNodes:   p.AllowedNodes,
+		TLSCert:        p.TLSCert,
+		TLSKey:         p.TLSKey,
+		TLSCA:          p.TLSCA,
 	}
 	if s.cfg.ListenAddr == "" {
 		s.cfg.ListenAddr = DefaultListenAddr
@@ -156,6 +159,8 @@ func (s *ProcState) configure(p ConfigureParams) error {
 		server := NewMasterServer(collector, cfg.ListenAddr, cfg.Token)
 		server.SetWriteToken(cfg.WriteToken)
 		server.SetAllowedNodes(cfg.AllowedNodes)
+		server.SetTLS(cfg.TLSCert, cfg.TLSKey)
+		server.SetTTL(cfg.ReportTTL)
 		if err := server.Start(); err != nil {
 			s.mu.Lock()
 			s.collector = collector
@@ -169,12 +174,18 @@ func (s *ProcState) configure(p ConfigureParams) error {
 		s.server = server
 		s.mu.Unlock()
 	case RoleNode:
+		tlsCfg, tlsErr := tlsConfigFromCA(cfg.TLSCA)
+		if tlsErr != nil {
+			return tlsErr
+		}
 		rep, err := NewReporter(ReporterConfig{
-			MasterURL: cfg.MasterURL,
-			NodeID:    cfg.NodeID,
-			Token:     cfg.Token,
-			Interval:  cfg.ReportInterval,
-			Timeout:   cfg.RequestTimeout,
+			MasterURL:  cfg.MasterURL,
+			NodeID:     cfg.NodeID,
+			Token:      cfg.Token,
+			WriteToken: cfg.WriteToken,
+			TLSConfig:  tlsCfg,
+			Interval:   cfg.ReportInterval,
+			Timeout:    cfg.RequestTimeout,
 			OnReport: func(err error, attempts int) {
 				_ = err
 				_ = attempts

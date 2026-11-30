@@ -159,6 +159,8 @@ func (p *Plugin) Start(ctx context.Context) error {
 		server := NewMasterServer(collector, cfg.ListenAddr, cfg.Token)
 		server.SetWriteToken(cfg.WriteToken)
 		server.SetAllowedNodes(cfg.AllowedNodes)
+		server.SetTTL(cfg.ReportTTL)
+		server.SetTLS(cfg.TLSCert, cfg.TLSKey)
 		if err := server.Start(); err != nil {
 			// Degraded, not fatal: a busy :5099 must never take the whole
 			// kernel down (the demo master also hosts unrelated plugins). The
@@ -183,13 +185,19 @@ func (p *Plugin) Start(ctx context.Context) error {
 			"token_required", cfg.Token != "")
 
 	case RoleNode:
+		tlsCfg, tlsErr := tlsConfigFromCA(cfg.TLSCA)
+		if tlsErr != nil {
+			return tlsErr
+		}
 		reporter, err := NewReporter(ReporterConfig{
-			MasterURL: cfg.MasterURL,
-			NodeID:    cfg.NodeID,
-			Token:     cfg.Token,
-			Interval:  cfg.ReportInterval,
-			Timeout:   cfg.RequestTimeout,
-			OnReport:  p.onReport,
+			MasterURL:  cfg.MasterURL,
+			NodeID:     cfg.NodeID,
+			Token:      cfg.Token,
+			WriteToken: cfg.WriteToken,
+			TLSConfig:  tlsCfg,
+			Interval:   cfg.ReportInterval,
+			Timeout:    cfg.RequestTimeout,
+			OnReport:   p.onReport,
 		})
 		if err != nil {
 			p.setState(kernel.PluginFailed)

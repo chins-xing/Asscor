@@ -248,6 +248,9 @@ func configureParams(cfg Config) ConfigureParams {
 		Token:             cfg.Token,
 		WriteToken:        cfg.WriteToken,
 		AllowedNodes:      cfg.AllowedNodes,
+		TLSCert:           cfg.TLSCert,
+		TLSKey:            cfg.TLSKey,
+		TLSCA:             cfg.TLSCA,
 		ReportIntervalSec: cfg.ReportIntervalSec(),
 	}
 }

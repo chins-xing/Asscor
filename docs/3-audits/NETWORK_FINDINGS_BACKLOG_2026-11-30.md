@@ -9,19 +9,19 @@
 | N3 | `host_facts/policy_facts` 放大到 65/77MB 响应 | P0 | **部分修复** | 每节点各 ≤256、节点 ≤64、字段/zone 上限、8MB 响应上限；`TestValidateFactCaps`、`TestValidateFieldCaps` |
 | N4 | 全量序列化 `/nodes`、`/export` 无分页 | P1 | **部分修复** | `limit/offset`（默认 32，最大 64）、`total/next`、8MB 上限；`TestNodesPaginationAndAllowlist` |
 | N5 | 空闲连接/慢连接无硬上限 | P1 | **部分修复** | `MaxConnections=512`、`ReadHeaderTimeout=5s`、在飞 64；15k 空闲测试原本无影响 |
-| N6 | demo token 明文 HTTP 传输 | P0 | **未修复（TLS 未接入）** | 已拆 read/write token；明文信道仍在 |
+| N6 | demo token 明文 HTTP 传输 | P0 | **部分修复** | 新增 `[federation] tls_cert/tls_key/tls_ca`，master 可 ServeTLS、reporter 可 HTTPS；**默认仍为 HTTP，未强制** |
 | N7 | 任意 `node_id` 可抢注/覆盖，无身份绑定 | P0 | **部分修复** | `allowed_nodes` allowlist + 独立 write_token；仍是 bearer secret，不是 per-node 签名 |
-| N8 | report 无签名/防重放 | P1 | **未修复** | 无 HMAC/时间窗/nonce |
+| N8 | report 无签名/防重放 | P1 | **已修复** | `X-Federation-Timestamp` + HMAC-SHA256(write_token, ts+body)，5 分钟窗口；`TestReportRequiresWriteTokenWhenConfigured` |
 | N9 | `/federation/export` 全量、无响应上限 | P1 | **部分修复** | 分页 + 8MB 上限；未流式/未分页合并语义 |
 | N10 | 5099 与 50051/50052 同进程，OOM 一起停 | P1 | **未修复** | 需要 listener/进程资源隔离 |
 | N11 | 持 token 慢 body 可让 federation API 503；429 可匿名触发 | P2 | **部分缓解** | 在飞 64 + 限流；503 仍可在连接保持期间出现 |
-| N12 | 节点视图无删除/TTL/重置 | P2 | **未修复** | 攻击数据留存至重启 |
+| N12 | 节点视图无删除/TTL/重置 | P2 | **已修复** | `[federation] report_ttl_sec` + `DELETE /federation/nodes?node_id=`；`TestCollectorTTLAndDelete` |
 | N13 | 服务端证书 SAN 不含 192.168.30.50 | P3 | **未修复（低）** | mTLS 客户端证书仍有效 |
 | N14 | 进程隔离 child 未收到 write_token | P0（已修） | **已修复** | `proc_protocol/proc_proxy/proc_child` 传递；R11 验证 403 |
 | N15 | 静态 write_token 不轮换 | P1 | **未修复** | 需密钥轮换/短期凭证 |
-| N16 | 429 限流键未确认全局/每 IP | P2 | **未验证** | 第二源 IP 未测 |
+| N16 | 429 限流键未确认全局/每 IP | P2 | **已确认（每 IP）** | `RateLimiter` 以 `clientAddr` 为键；单 IP burst 只影响本 IP |
 | N18 | Secure Mode run 重启后 federation 插件在 unlock 前按空配置初始化，5099 不监听；unlock 不回灌插件 | P1 | **未修复** | 需 unlock 后重建 federation 或延迟插件 Init；本轮实测 5099 缺失，`mode exit → restart → mode enter` 才恢复 |
-| N17 | `Content-Type` 未校验、未知字段静默忽略 | P3 | **接受** | 不构成直接控制；后续可收紧 |
+| N17 | `Content-Type` 未校验、未知字段静默忽略 | P3 | **未修复** | 不构成直接控制；签名后低风险 |
 
 ## 修复原则
 
@@ -31,6 +31,6 @@
 
 ## 未修复的最高优先级
 
-- **N6 明文 token**：需要 HTTPS/mTLS 或至少可信反向代理；
-- **N7/N8 身份与签名**：`write_token` 仍是共享 bearer，allowlist 可选，未做 per-node HMAC；
-- **N10 同进程资源隔离**：5099 OOM 仍会带停 50051/50052。
+- **N6 明文 token**：TLS 能力已加，但未强制；需配置证书/CA 或反向代理后关闭 HTTP；
+- **N7 身份**：`write_token` 仍是共享 bearer，allowlist 默认空；N8 已加 HMAC/时间窗，但不是 per-node；
+- **N10 同进程资源隔离**：5099 OOM 仍会带停 50051/50052；**N18** Secure Mode unlock 后 federation 不重建。

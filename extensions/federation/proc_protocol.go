@@ -31,6 +31,9 @@ type ConfigureParams struct {
 	Token             string   `json:"token"`
 	WriteToken        string   `json:"write_token"`
 	AllowedNodes      []string `json:"allowed_nodes,omitempty"`
+	TLSCert           string   `json:"tls_cert,omitempty"`
+	TLSKey            string   `json:"tls_key,omitempty"`
+	TLSCA             string   `json:"tls_ca,omitempty"`
 	ReportIntervalSec int      `json:"report_interval_sec"`
 }
 

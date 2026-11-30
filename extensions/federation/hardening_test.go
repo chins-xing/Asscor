@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestNodesPaginationAndAllowlist(t *testing.T) {
@@ -79,5 +80,22 @@ func TestParseAllowedNodes(t *testing.T) {
 	}
 	if len(cfg.AllowedNodes) != 3 || cfg.AllowedNodes[1] != "nk2" {
 		t.Fatalf("allowed nodes = %#v", cfg.AllowedNodes)
+	}
+}
+
+func TestCollectorTTLAndDelete(t *testing.T) {
+	c := NewCollector()
+	c.SetTTL(time.Millisecond)
+	if err := c.Apply(NodeReport{NodeID: "old", ReportedAt: time.Now().Add(-time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	if c.Count() != 0 {
+		t.Fatal("expired node must be pruned")
+	}
+	if err := c.Apply(NodeReport{NodeID: "keep"}); err != nil {
+		t.Fatal(err)
+	}
+	if !c.Delete("keep") || c.Count() != 0 {
+		t.Fatal("delete failed")
 	}
 }
