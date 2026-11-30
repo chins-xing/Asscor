@@ -32,6 +32,7 @@ const (
 	// maxInFlight bounds simultaneous handlers; excess requests get 503 instead
 	// of each allocating a multi-MB response buffer.
 	maxInFlight = 64
+	maxPerIP    = 8
 	// maxConnections caps accepted TCP connections. Idle keep-alive floods
 	// reached 15k in red-team testing with no effect; this keeps a hard bound.
 	maxConnections   = 512
@@ -65,6 +66,8 @@ type MasterServer struct {
 	nodeSecrets map[string]string
 	connMu      sync.Mutex
 	conns       map[net.Conn]struct{}
+	ipMu        sync.Mutex
+	ipCounts    map[string]int
 
 	mu  sync.Mutex
 	ln  net.Listener
@@ -85,9 +88,10 @@ func NewMasterServer(collector *Collector, listenAddr, token string) *MasterServ
 		listenAddr: listenAddr,
 		token:      token,
 		// Audit D-11: conservative per-IP quota for the collection endpoint.
-		limiter: kernel.NewRateLimiter(50, 100, nil),
-		sem:     make(chan struct{}, maxInFlight),
-		conns:   make(map[net.Conn]struct{}),
+		limiter:  kernel.NewRateLimiter(50, 100, nil),
+		sem:      make(chan struct{}, maxInFlight),
+		conns:    make(map[net.Conn]struct{}),
+		ipCounts: make(map[string]int),
 	}
 }
 
@@ -273,6 +277,27 @@ func (m *MasterServer) Handler() http.Handler {
 
 func (m *MasterServer) limitedConcurrency(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ip := r.RemoteAddr
+		if h, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
+			ip = h
+		}
+		m.ipMu.Lock()
+		if m.ipCounts[ip] >= maxPerIP {
+			m.ipMu.Unlock()
+			http.Error(w, "too many in-flight requests for this client", http.StatusTooManyRequests)
+			return
+		}
+		m.ipCounts[ip]++
+		m.ipMu.Unlock()
+		defer func() {
+			m.ipMu.Lock()
+			if m.ipCounts[ip] <= 1 {
+				delete(m.ipCounts, ip)
+			} else {
+				m.ipCounts[ip]--
+			}
+			m.ipMu.Unlock()
+		}()
 		select {
 		case m.sem <- struct{}{}:
 			defer func() { <-m.sem }()
@@ -455,7 +480,7 @@ func (m *MasterServer) handleNodes(w http.ResponseWriter, r *http.Request) {
 	if end < len(nodes) {
 		next = end
 	}
-	writeJSONBounded(w, http.StatusOK, map[string]any{
+	writeJSONStream(w, http.StatusOK, map[string]any{
 		"count":      len(page),
 		"total":      len(nodes),
 		"limit":      limit,
@@ -482,6 +507,12 @@ func pageParams(r *http.Request) (limit, offset int) {
 		}
 	}
 	return limit, offset
+}
+
+func writeJSONStream(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
 }
 
 func writeJSONBounded(w http.ResponseWriter, status int, v any) {
@@ -562,5 +593,5 @@ func (m *MasterServer) handleExport(w http.ResponseWriter, r *http.Request) {
 		end = len(reports)
 	}
 	reports = reports[offset:end]
-	writeJSONBounded(w, http.StatusOK, MergedTopology(reports))
+	writeJSONStream(w, http.StatusOK, MergedTopology(reports))
 }
