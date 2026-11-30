@@ -229,6 +229,16 @@ func (p *Plugin) Start(ctx context.Context) error {
 
 // Stop implements kernel.Plugin: cancel the reporter, wait for it, then shut
 // the master HTTP endpoint down gracefully (bounded).
+func (p *Plugin) Reload(ctx context.Context, kc kernel.KernelContext) error {
+	if err := p.Stop(ctx); err != nil {
+		return err
+	}
+	if err := p.Init(ctx, kc); err != nil {
+		return err
+	}
+	return p.Start(ctx)
+}
+
 func (p *Plugin) Stop(ctx context.Context) error {
 	p.setState(kernel.PluginStopping)
 

@@ -114,7 +114,7 @@ func newSecureModeConfigReloader(k *kernel.Kernel, assessor kernel.AssessorInter
 		if assessor != nil {
 			assessor.ReloadConfig(cfg)
 		}
-		if v, ok := k.Container().ResolveNamed("federation"); ok {
+		if v, ok := k.GetPlugin("federation"); ok {
 			if r, ok := v.(interface {
 				Reload(context.Context, kernel.KernelContext) error
 			}); ok {

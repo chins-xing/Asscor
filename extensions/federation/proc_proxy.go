@@ -396,6 +396,16 @@ func (p *Proxy) pushSnapshot() {
 	}
 }
 
+func (p *Proxy) Reload(ctx context.Context, kc kernel.KernelContext) error {
+	if err := p.Stop(ctx); err != nil {
+		return err
+	}
+	if err := p.Init(ctx, kc); err != nil {
+		return err
+	}
+	return p.Start(ctx)
+}
+
 func (p *Proxy) Stop(ctx context.Context) error {
 	p.setState(kernel.PluginStopping)
 	p.mu.Lock()
