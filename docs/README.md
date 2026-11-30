@@ -118,6 +118,9 @@ docs/
 | [asscor-architecture-review-zh/](1-current/reference/asscor-architecture-review-zh/) | 20 章中文架构审查（同上） |
 
 ## 三、实验（`2-experiments/`）
+> **分支边界（2026-11-30）**：SRD-DYN 代码与设计/验证文档只属于 ARC，main 已移除；main 只做加固与修复。
+
+
 
 | 入口 | 说明 |
 |---|---|

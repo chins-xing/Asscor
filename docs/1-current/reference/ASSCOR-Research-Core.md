@@ -1,36 +1,62 @@
-# ASSCOR Research Core — 分支定位
+# ASSCOR 分支策略（2026-11-30 生效）
 
-**分支名**: `ASSCOR-Research-Core`（原 `v0.3.0`，git 分支名不支持空格）
-**定位**: 拓扑与传播层研究方向（特化分支，**不并入 main**）
+**分支名**：`ASSCOR-Research-Core`（ARC）、`main`
 
-## 分支使命
+## 角色
 
-专注 ASSCOR **网络拓扑感知与风险传播层**的演进——该层当前为占位实现
-（静态子网重叠图），完整缺口见
-[`docs/3-audits/TOPO_MODEL_GAP_SUMMARY_2026-08-16.md`](../../3-audits/TOPO_MODEL_GAP_SUMMARY_2026-08-16.md)。
+| 分支 | 职责 | 禁止 |
+|---|---|---|
+| `main` | **只做加固与修复**：安全修复、缺陷修复、部署/兼容性修复 | 新功能、研究原型、SRD-DYN、整包 ARC 同步 |
+| `ASSCOR-Research-Core` | **修改与新功能**：拓扑、SRD-DYN、研究原型、架构演进 | 把未验证的研究代码直接当产品基线 |
 
-## 演进依据
+## 同步方向
 
-- **蓝图**: [`docs/1-current/reference/TOPO_INFRASTRUCTURE_BLUEPRINT_2026-08-16.md`](TOPO_INFRASTRUCTURE_BLUEPRINT_2026-08-16.md)（6 层基础设施清单 + 里程碑）
-- **审计**: T1-T21（复杂拓扑/语义/动态性）、拓扑模型缺口全景
-- **规划文档区**: `lunwen/research-core/`（审计副本 + 研究资料）
+1. **修复：main → ARC**
+   - 加固/修复先提交到 `main`（或从 ARC 的修复提交 cherry-pick 到 main），再同步到 ARC；
+   - 同步是逐提交/逐文件，不做 `git push . ARC:main` 或整体 merge。
+2. **新功能/修改：ARC → main 仅经晋升**
+   - ARC 的新功能默认只留在 ARC；
+   - 只有通过下方晋升门禁、且用户明确点名“可以进 main”的模块，才允许以**最小改动**移植。
+3. **SRD-DYN 仅属于 ARC**
+   - SRD-DYN 代码、设计与验证文档不得出现在 `main`；
+   - main 的 `OPEN_ITEMS`/README 不链接这些 ARC-only 文档。
 
-## 当前状态
+## ARC → main 晋升门禁（全部满足）
 
-| 里程碑 | 状态 |
-|-------|:---:|
-| M0 地基（图模型/事件/注销原语/注入器） | ✅ 完成（commit `8805c67`） |
-| M1 生命周期（超时注销/网段过滤/视图） | 待认领 |
-| M2 语义（可达性/加权/衰减/方向） | 待认领 |
-| M3 观测完备（可视化/指标/基准） | 待认领 |
+1. **完整验证**：
+   - `go test ./...`（默认 tags）；
+   - 所有相关 build tags 的构建矩阵（engine/comms/cti/spc/federation/securemode/…）；
+   - `scripts/check-doc-refs.sh` = `DANGLING: 0`；
+   - 受影响模块在 dl360gen9 或等价真实环境完成集成验证；
+   - 记录命令、环境、结果、回滚点。
+2. **多次审计**：
+   - 至少一次独立审计（非实现者本人）；
+   - 高风险模块（securemode/federation/scoring）至少两轮独立复核；
+   - 审计结论必须写进 `docs/3-audits/`，不接受口头通过。
+3. **文档与代码一致**：
+   - 设计文档、验证记录、未完成项清单同步更新；
+   - 不把 root 边界、TPM/PCR 未覆盖等已知限制写成“已保证”。
+4. **可回滚**：
+   - 明确回滚 commit/二进制/配置；
+   - main 上不引入无法回滚的 schema/协议破坏。
+5. **用户点名**：
+   - 新功能进入 main 前，用户明确指定模块/范围。
 
-## 架构原则
+## 底座一致性
 
-1. **微内核**: kernel 只持接口契约（`TopologyInterface`），实现在地基层 `internal/topology`，kernel 现有文件零改动。
-2. **兼容优先**: 现有消费方（comms/SRD/locator）零改动；传播行为在 M2 前不改变。
-3. **等待社区**: M0 后里程碑任务友好化（接口/类型已稳定），欢迎协作。
+- `main` 与 ARC 的 ASSCOR 底座（kernel/engine/model/checks/config/agent/commander/attest/securemode/api/pluginsdk/optional/deploy/scripts）保持一致；
+- 研究线改动过的底座文件留在 ARC，登记到 `scripts/main-base-drift-manifest.txt`，清单外路径必须逐字节一致；
+- docs 结构可共享，但 **SRD-DYN 相关文档例外：只在 ARC**。
 
-## 与 main 的关系
+## 检查
 
-- **main**: 稳定基线（评估与状态层，v0.2.x 线）。
-- **本分支**: 拓扑层研究与演进，不并入 main；成果经评估后以文档/独立模块形式回流。
+```bash
+# main 不得含 SRD-DYN
+git ls-tree -r --name-only main | grep -E 'internal/srddyn|SRD-DYN|SRD_DYN'
+# 应无输出
+
+# 底座一致性
+bash scripts/check-main-base-consistency.sh
+# 文档引用
+bash scripts/check-doc-refs.sh
+```
