@@ -2,10 +2,14 @@ package federation
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
 	"crypto/subtle"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"strconv"
@@ -49,6 +53,8 @@ type MasterServer struct {
 	listenAddr string
 	token      string
 	writeToken string
+	tlsCert    string
+	tlsKey     string
 
 	limiter *kernel.RateLimiter
 	sem     chan struct{}
@@ -128,6 +134,20 @@ func (m *MasterServer) trackConn(c net.Conn, state http.ConnState) {
 	}
 }
 
+// SetTLS enables HTTPS for the federation listener when both paths are set.
+func (m *MasterServer) SetTLS(certFile, keyFile string) {
+	m.mu.Lock()
+	m.tlsCert, m.tlsKey = certFile, keyFile
+	m.mu.Unlock()
+}
+
+// SetTTL expires stale node reports.
+func (m *MasterServer) SetTTL(ttl time.Duration) {
+	if m.collector != nil {
+		m.collector.SetTTL(ttl)
+	}
+}
+
 // Collector exposes the collector (the kernel plugin hands it to the CLI).
 func (m *MasterServer) Collector() *Collector { return m.collector }
 
@@ -155,7 +175,12 @@ func (m *MasterServer) Start() error {
 	m.srv = srv
 	m.mu.Unlock()
 
+	cert, key := m.tlsCert, m.tlsKey
 	go func() {
+		if cert != "" && key != "" {
+			_ = srv.ServeTLS(ln, cert, key)
+			return
+		}
 		// Serve only fails when the listener dies (or on Shutdown, which is
 		// the expected path); the plugin health check surfaces a dead server.
 		_ = srv.Serve(ln)
@@ -229,6 +254,39 @@ func (m *MasterServer) rateLimited(next http.Handler) http.Handler {
 	})
 }
 
+func (m *MasterServer) verifySignature(r *http.Request, body []byte) error {
+	m.mu.Lock()
+	secret := m.writeToken
+	m.mu.Unlock()
+	if secret == "" {
+		return nil // legacy demo mode
+	}
+	ts := r.Header.Get(TimestampHeader)
+	if ts == "" {
+		return fmt.Errorf("missing federation timestamp")
+	}
+	n, err := strconv.ParseInt(ts, 10, 64)
+	if err != nil {
+		return fmt.Errorf("invalid federation timestamp")
+	}
+	if d := time.Since(time.Unix(n, 0)); d > 5*time.Minute || d < -5*time.Minute {
+		return fmt.Errorf("federation timestamp outside 5m window")
+	}
+	sig := r.Header.Get(SignatureHeader)
+	if sig == "" {
+		return fmt.Errorf("missing federation signature")
+	}
+	mac := hmac.New(sha256.New, []byte(secret))
+	mac.Write([]byte(ts))
+	mac.Write([]byte("\n"))
+	mac.Write(body)
+	want := hex.EncodeToString(mac.Sum(nil))
+	if subtle.ConstantTimeCompare([]byte(sig), []byte(want)) != 1 {
+		return fmt.Errorf("invalid federation signature")
+	}
+	return nil
+}
+
 func (m *MasterServer) authorizedWrite(r *http.Request) bool {
 	m.mu.Lock()
 	writeToken := m.writeToken
@@ -266,12 +324,18 @@ func (m *MasterServer) handleReport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	body := http.MaxBytesReader(w, r.Body, maxReportBody)
-	defer body.Close()
+	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxReportBody))
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "read body: "+err.Error())
+		return
+	}
+	if err := m.verifySignature(r, raw); err != nil {
+		writeJSONError(w, http.StatusForbidden, err.Error())
+		return
+	}
 
 	var report NodeReport
-	dec := json.NewDecoder(body)
-	if err := dec.Decode(&report); err != nil {
+	if err := json.Unmarshal(raw, &report); err != nil {
 		writeJSONError(w, http.StatusBadRequest, "invalid report JSON: "+err.Error())
 		return
 	}
@@ -296,9 +360,26 @@ func (m *MasterServer) handleReport(w http.ResponseWriter, r *http.Request) {
 }
 
 func (m *MasterServer) handleNodes(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodDelete {
+		if !m.authorizedWrite(r) {
+			writeJSONError(w, http.StatusForbidden, "invalid federation write token")
+			return
+		}
+		id := r.URL.Query().Get("node_id")
+		if id == "" {
+			writeJSONError(w, http.StatusBadRequest, "missing node_id")
+			return
+		}
+		if !m.collector.Delete(id) {
+			writeJSONError(w, http.StatusNotFound, "node not found")
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "deleted": id})
+		return
+	}
 	if r.Method != http.MethodGet {
-		w.Header().Set("Allow", http.MethodGet)
-		writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed: use GET")
+		w.Header().Set("Allow", "GET, DELETE")
+		writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed: use GET or DELETE")
 		return
 	}
 	if !m.authorized(r) {

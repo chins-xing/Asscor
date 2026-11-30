@@ -10,6 +10,8 @@
 package federation
 
 import (
+	"crypto/tls"
+	"crypto/x509"
 	"fmt"
 	"net"
 	"os"
@@ -57,6 +59,8 @@ const (
 	// NOT a replacement for the kernel mTLS control plane.
 	TokenHeader      = "X-Federation-Token"
 	WriteTokenHeader = "X-Federation-Write-Token"
+	SignatureHeader  = "X-Federation-Signature"
+	TimestampHeader  = "X-Federation-Timestamp"
 
 	// PluginVersion is the kernel plugin version advertised via Info().
 	PluginVersion = "0.4.0"
@@ -80,6 +84,10 @@ type Config struct {
 	Token            string
 	WriteToken       string
 	AllowedNodes     []string
+	ReportTTL        time.Duration
+	TLSCert          string
+	TLSKey           string
+	TLSCA            string
 }
 
 // Defaults returns the effective defaults used when the section is absent or
@@ -171,12 +179,25 @@ func ParseConfig(get func(string) string) (Config, error) {
 	}
 	cfg.Token = get("federation.token")
 	cfg.WriteToken = get("federation.write_token")
+	cfg.TLSCert = strings.TrimSpace(get("federation.tls_cert"))
+	cfg.TLSKey = strings.TrimSpace(get("federation.tls_key"))
+	cfg.TLSCA = strings.TrimSpace(get("federation.tls_ca"))
+	if (cfg.TLSCert == "") != (cfg.TLSKey == "") {
+		return cfg, fmt.Errorf("[federation] tls_cert and tls_key must be set together")
+	}
 	if raw := strings.TrimSpace(get("federation.allowed_nodes")); raw != "" {
 		for _, n := range strings.Split(raw, ",") {
 			if n = strings.TrimSpace(n); n != "" {
 				cfg.AllowedNodes = append(cfg.AllowedNodes, n)
 			}
 		}
+	}
+	if v := strings.TrimSpace(get("federation.report_ttl_sec")); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 0 {
+			return cfg, fmt.Errorf("invalid [federation] report_ttl_sec %q: must be a non-negative integer", v)
+		}
+		cfg.ReportTTL = time.Duration(n) * time.Second
 	}
 	if v := strings.TrimSpace(get("federation.snapshot_interval_sec")); v != "" {
 		n, err := strconv.Atoi(v)
@@ -223,4 +244,19 @@ func (c Config) SnapshotIntervalSec() int {
 		return int(c.SnapshotInterval / time.Second)
 	}
 	return c.ReportIntervalSec()
+}
+
+func tlsConfigFromCA(path string) (*tls.Config, error) {
+	if path == "" {
+		return nil, nil
+	}
+	pem, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("read federation tls_ca: %w", err)
+	}
+	pool := x509.NewCertPool()
+	if !pool.AppendCertsFromPEM(pem) {
+		return nil, fmt.Errorf("federation tls_ca contains no certificates")
+	}
+	return &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}, nil
 }

@@ -18,12 +18,44 @@ var ErrMissingNodeID = errors.New("federation: report has empty node_id")
 // Update semantics: one entry per node_id — a later report from the same node
 // replaces the earlier one (dedup + refresh), it never appends a duplicate.
 type Collector struct {
+	ttl       time.Duration
 	mu        sync.RWMutex
 	nodes     map[string]NodeReport
 	updatedAt time.Time
 }
 
 // NewCollector returns an empty collector.
+func (c *Collector) SetTTL(ttl time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.ttl = ttl
+}
+
+func (c *Collector) pruneLocked(now time.Time) {
+	if c.ttl <= 0 {
+		return
+	}
+	for id, r := range c.nodes {
+		at := r.ReportedAt
+		if at.IsZero() {
+			at = r.ReceivedAt
+		}
+		if !at.IsZero() && now.Sub(at) > c.ttl {
+			delete(c.nodes, id)
+		}
+	}
+}
+
+func (c *Collector) Delete(nodeID string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if _, ok := c.nodes[nodeID]; !ok {
+		return false
+	}
+	delete(c.nodes, nodeID)
+	return true
+}
+
 func NewCollector() *Collector {
 	return &Collector{nodes: make(map[string]NodeReport)}
 }
@@ -77,6 +109,10 @@ func (c *Collector) Get(nodeID string) (NodeReport, bool) {
 // Nodes returns a deep-ish copy of all node reports, sorted by node_id for
 // deterministic CLI/HTTP output.
 func (c *Collector) Nodes() []NodeReport {
+	now := time.Now()
+	c.mu.Lock()
+	c.pruneLocked(now)
+	c.mu.Unlock()
 	c.mu.RLock()
 	out := make([]NodeReport, 0, len(c.nodes))
 	for _, r := range c.nodes {
@@ -93,6 +129,10 @@ func (c *Collector) Nodes() []NodeReport {
 
 // Count returns the number of distinct nodes seen.
 func (c *Collector) Count() int {
+	now := time.Now()
+	c.mu.Lock()
+	c.pruneLocked(now)
+	c.mu.Unlock()
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	return len(c.nodes)
