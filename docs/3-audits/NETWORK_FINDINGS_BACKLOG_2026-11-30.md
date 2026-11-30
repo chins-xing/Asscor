@@ -20,7 +20,7 @@
 | N14 | 进程隔离 child 未收到 write_token | P0（已修） | **已修复** | `proc_protocol/proc_proxy/proc_child` 传递；R11 验证 403 |
 | N15 | 静态 write_token 不轮换 | P1 | **未修复** | 需密钥轮换/短期凭证 |
 | N16 | 429 限流键未确认全局/每 IP | P2 | **已确认（每 IP）** | `RateLimiter` 以 `clientAddr` 为键；单 IP burst 只影响本 IP |
-| N18 | Secure Mode run 重启后 federation 插件在 unlock 前按空配置初始化，5099 不监听；unlock 不回灌插件 | P1 | **未修复** | 需 unlock 后重建 federation 或延迟插件 Init；本轮实测 5099 缺失，`mode exit → restart → mode enter` 才恢复 |
+| N18 | Secure Mode run 重启后 federation 插件在 unlock 前按空配置初始化，5099 不监听；unlock 不回灌插件 | P1 | **已修复（待集成验证）** | `Plugin.Reload`/`Proxy.Reload` + `newSecureModeConfigReloader` 在 unlock 后重建 federation；单测/构建通过 |
 | N17 | `Content-Type` 未校验、未知字段静默忽略 | P3 | **未修复** | 不构成直接控制；签名后低风险 |
 
 ## 修复原则
@@ -33,4 +33,4 @@
 
 - **N6 明文 token**：TLS 能力已加，但未强制；需配置证书/CA 或反向代理后关闭 HTTP；
 - **N7 身份**：`write_token` 仍是共享 bearer，allowlist 默认空；N8 已加 HMAC/时间窗，但不是 per-node；
-- **N10 同进程资源隔离**：5099 OOM 仍会带停 50051/50052；**N18** Secure Mode unlock 后 federation 不重建。
+- **N10 同进程资源隔离**：5099 OOM 仍会带停 50051/50052；N18 已代码修复。
