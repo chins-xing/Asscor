@@ -28,6 +28,7 @@ type ReporterConfig struct {
 	NodeID         string
 	Token          string
 	WriteToken     string
+	NodeSecret     string
 	TokenFile      string
 	WriteTokenFile string
 	TLSConfig      *tls.Config
@@ -176,13 +177,17 @@ func (r *Reporter) postOnce(ctx context.Context, payload []byte) error {
 	}
 	req.Header.Set("Content-Type", "application/json")
 	token := r.secret(r.cfg.TokenFile, r.cfg.Token)
-	writeToken := r.secret(r.cfg.WriteTokenFile, r.cfg.WriteToken)
+	writeToken := strings.TrimSpace(r.secret(r.cfg.WriteTokenFile, r.cfg.WriteToken))
+	signSecret := r.cfg.NodeSecret
+	if signSecret == "" {
+		signSecret = writeToken
+	}
 	if token != "" {
 		req.Header.Set(TokenHeader, token)
 	}
-	if writeToken != "" {
+	if signSecret != "" {
 		ts := strconv.FormatInt(time.Now().Unix(), 10)
-		mac := hmac.New(sha256.New, []byte(writeToken))
+		mac := hmac.New(sha256.New, []byte(signSecret))
 		mac.Write([]byte(ts))
 		mac.Write([]byte("\n"))
 		mac.Write(payload)

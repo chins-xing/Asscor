@@ -86,6 +86,8 @@ type Config struct {
 	TokenFile        string
 	WriteTokenFile   string
 	AllowedNodes     []string
+	NodeSecrets      map[string]string
+	NodeSecret       string
 	ReportTTL        time.Duration
 	TLSCert          string
 	TLSKey           string
@@ -200,6 +202,19 @@ func ParseConfig(get func(string) string) (Config, error) {
 			}
 		}
 	}
+	if raw := strings.TrimSpace(get("federation.node_secrets")); raw != "" {
+		cfg.NodeSecrets = map[string]string{}
+		for _, pair := range strings.Split(raw, ",") {
+			kv := strings.SplitN(strings.TrimSpace(pair), ":", 2)
+			if len(kv) == 2 {
+				id, secret := strings.TrimSpace(kv[0]), strings.TrimSpace(kv[1])
+				if id != "" && secret != "" {
+					cfg.NodeSecrets[id] = secret
+				}
+			}
+		}
+	}
+	cfg.NodeSecret = strings.TrimSpace(get("federation.node_secret"))
 	if v := strings.TrimSpace(get("federation.report_ttl_sec")); v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil || n < 0 {

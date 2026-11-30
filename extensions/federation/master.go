@@ -59,11 +59,12 @@ type MasterServer struct {
 	tlsCert        string
 	tlsKey         string
 
-	limiter *kernel.RateLimiter
-	sem     chan struct{}
-	allowed map[string]bool
-	connMu  sync.Mutex
-	conns   map[net.Conn]struct{}
+	limiter     *kernel.RateLimiter
+	sem         chan struct{}
+	allowed     map[string]bool
+	nodeSecrets map[string]string
+	connMu      sync.Mutex
+	conns       map[net.Conn]struct{}
 
 	mu  sync.Mutex
 	ln  net.Listener
@@ -121,6 +122,21 @@ func (m *MasterServer) tokenValues() (string, string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return m.currentToken(m.tokenFile, m.token), m.currentToken(m.writeTokenFile, m.writeToken)
+}
+
+// SetNodeSecrets enables per-node HMAC identity. When non-empty, every report
+// must be signed with that node's secret (write_token remains transport auth).
+func (m *MasterServer) SetNodeSecrets(secrets map[string]string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if len(secrets) == 0 {
+		m.nodeSecrets = nil
+		return
+	}
+	m.nodeSecrets = make(map[string]string, len(secrets))
+	for k, v := range secrets {
+		m.nodeSecrets[k] = v
+	}
 }
 
 // SetAllowedNodes restricts accepted report node IDs. Empty means
@@ -282,8 +298,17 @@ func (m *MasterServer) rateLimited(next http.Handler) http.Handler {
 	})
 }
 
-func (m *MasterServer) verifySignature(r *http.Request, body []byte) error {
+func (m *MasterServer) verifySignature(r *http.Request, body []byte, nodeID string) error {
 	_, secret := m.tokenValues()
+	m.mu.Lock()
+	perNode := len(m.nodeSecrets) > 0
+	if perNode {
+		secret = m.nodeSecrets[nodeID]
+	}
+	m.mu.Unlock()
+	if perNode && secret == "" {
+		return fmt.Errorf("unknown node identity")
+	}
 	if secret == "" {
 		return nil // legacy demo mode
 	}
@@ -359,14 +384,13 @@ func (m *MasterServer) handleReport(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusBadRequest, "read body: "+err.Error())
 		return
 	}
-	if err := m.verifySignature(r, raw); err != nil {
-		writeJSONError(w, http.StatusForbidden, err.Error())
-		return
-	}
-
 	var report NodeReport
 	if err := json.Unmarshal(raw, &report); err != nil {
 		writeJSONError(w, http.StatusBadRequest, "invalid report JSON: "+err.Error())
+		return
+	}
+	if err := m.verifySignature(r, raw, report.NodeID); err != nil {
+		writeJSONError(w, http.StatusForbidden, err.Error())
 		return
 	}
 	if err := ValidateNodeReport(report); err != nil {
