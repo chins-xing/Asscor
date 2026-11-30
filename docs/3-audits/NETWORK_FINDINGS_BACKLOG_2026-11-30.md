@@ -12,9 +12,9 @@
 | N6 | demo token 明文 HTTP 传输 | P0 | **已修复** | 非 loopback master 无 TLS 拒绝启动；`require_tls`/`tls_cert/tls_key`，reporter HTTPS/CA；lab 仅 TLS 监听，HTTP 400 |
 | N7 | 任意 `node_id` 可抢注/覆盖，无身份绑定 | P0 | **部分修复（per-node PSK）** | 新增 `[federation] node_secrets` / `node_secret`；配置后 report 必须用该 node 的 HMAC secret，共享 write_token 不能冒签；`TestPerNodeSecretIdentity` |
 | N8 | report 无签名/防重放 | P1 | **已修复** | `X-Federation-Timestamp` + HMAC-SHA256(write_token, ts+body)，5 分钟窗口；`TestReportRequiresWriteTokenWhenConfigured` |
-| N9 | `/federation/export` 全量、无响应上限 | P1 | **部分修复** | 分页 + 8MB 上限；未流式/未分页合并语义 |
-| N10 | 5099 与 50051/50052 同进程，OOM 一起停 | P1 | **部分缓解（best-effort cgroup）** | child `GOMEMLIMIT=512MiB`、`oom_score_adj=1000`、cgroup v2 `memory.max=768M`/`pids.max=64`，supervisor 重启；cgroup 不可用仅告警，非强保证 |
-| N11 | 持 token 慢 body 可让 federation API 503；429 可匿名触发 | P2 | **部分缓解** | 在飞 64 + 限流；503 仍可在连接保持期间出现 |
+| N9 | `/federation/export` 全量、无响应上限 | P1 | **已修复** | 分页 + `json.Encoder` 直接流式写出；不再先 Marshal 整个响应 |
+| N10 | 5099 与 50051/50052 同进程，OOM 一起停 | P1 | **已修复（Linux fail-closed）** | child `GOMEMLIMIT=512MiB`、`oom_score_adj=1000`、cgroup v2 `memory.max=768M`/`pids.max=64`；cgroup 不可用时 child 不启动，kernel 保留 50051/50052 |
+| N11 | 持 token 慢 body 可让 federation API 503；429 可匿名触发 | P2 | **已修复（每 IP）** | 全局 64 + 每 IP 8；单 IP 不能占满全局，超出为 429；全局饱和仍可能 503 |
 | N12 | 节点视图无删除/TTL/重置 | P2 | **已修复** | `[federation] report_ttl_sec` + `DELETE /federation/nodes?node_id=`；`TestCollectorTTLAndDelete` |
 | N13 | 服务端证书 SAN 不含 192.168.30.50 | P3 | **未修复（低）** | mTLS 客户端证书仍有效 |
 | N14 | 进程隔离 child 未收到 write_token | P0（已修） | **已修复** | `proc_protocol/proc_proxy/proc_child` 传递；R11 验证 403 |
