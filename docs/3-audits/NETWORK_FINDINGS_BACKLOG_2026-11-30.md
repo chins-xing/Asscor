@@ -20,7 +20,7 @@
 | N14 | 进程隔离 child 未收到 write_token | P0（已修） | **已修复** | `proc_protocol/proc_proxy/proc_child` 传递；R11 验证 403 |
 | N15 | 静态 write_token 不轮换 | P1 | **已修复** | `token_file`/`write_token_file` 每请求热读取；`TestTokenFileHotRotation` |
 | N16 | 429 限流键未确认全局/每 IP | P2 | **已确认（每 IP）** | `RateLimiter` 以 `clientAddr` 为键；单 IP burst 只影响本 IP |
-| N18 | Secure Mode run 重启后 federation 插件在 unlock 前按空配置初始化，5099 不监听；unlock 不回灌插件 | P1 | **已修复（待集成复测）** | `Plugin.Reload`/`Proxy.Reload` + config reloader 在 unlock 后重建 federation；单测/构建通过 |
+| N18 | Secure Mode run 重启后 federation 插件在 unlock 前按空配置初始化，5099 不监听；unlock 不回灌插件 | P1 | **未通过集成** | 代码已加 `Reload` 并在 unlock 后触发，但线上 5099 仍未监听；当前恢复方式仍是 `mode exit → restart → mode enter` |
 | N17 | `Content-Type` 未校验、未知字段静默忽略 | P3 | **已修复（Content-Type）** | 配置 write_token 时要求 `application/json`；未知字段仍忽略 |
 
 ## 修复原则
