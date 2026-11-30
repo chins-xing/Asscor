@@ -58,3 +58,34 @@ func TestReportSignatureRejectsTamper(t *testing.T) {
 		t.Fatalf("bad signature = %d, want 403", rr.Code)
 	}
 }
+
+func TestPerNodeSecretIdentity(t *testing.T) {
+	m := NewMasterServer(nil, "127.0.0.1:0", "read")
+	m.SetWriteToken("write")
+	m.SetNodeSecrets(map[string]string{"n1": "s1"})
+	body := `{"node_id":"n1","avg_ssam":1}`
+
+	req := signedReportRequest(body, "s1")
+	req.Header.Set(WriteTokenHeader, "write")
+	rr := httptest.NewRecorder()
+	m.Handler().ServeHTTP(rr, req)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("node secret good = %d: %s", rr.Code, rr.Body.String())
+	}
+
+	req = signedReportRequest(body, "write")
+	req.Header.Set(WriteTokenHeader, "write")
+	rr = httptest.NewRecorder()
+	m.Handler().ServeHTTP(rr, req)
+	if rr.Code != http.StatusForbidden {
+		t.Fatalf("shared secret must not sign node report: %d", rr.Code)
+	}
+
+	req = signedReportRequest(`{"node_id":"n2","avg_ssam":1}`, "s1")
+	req.Header.Set(WriteTokenHeader, "write")
+	rr = httptest.NewRecorder()
+	m.Handler().ServeHTTP(rr, req)
+	if rr.Code != http.StatusForbidden {
+		t.Fatalf("unknown node = %d, want 403", rr.Code)
+	}
+}

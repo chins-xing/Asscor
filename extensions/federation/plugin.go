@@ -161,6 +161,7 @@ func (p *Plugin) Start(ctx context.Context) error {
 		server.SetTokenFiles(cfg.TokenFile, cfg.WriteTokenFile)
 		server.SetTokenFiles(cfg.TokenFile, cfg.WriteTokenFile)
 		server.SetAllowedNodes(cfg.AllowedNodes)
+		server.SetNodeSecrets(cfg.NodeSecrets)
 		server.SetTTL(cfg.ReportTTL)
 		server.SetTLS(cfg.TLSCert, cfg.TLSKey)
 		if err := server.Start(); err != nil {
@@ -196,6 +197,7 @@ func (p *Plugin) Start(ctx context.Context) error {
 			NodeID:         cfg.NodeID,
 			Token:          cfg.Token,
 			WriteToken:     cfg.WriteToken,
+			NodeSecret:     cfg.NodeSecret,
 			TokenFile:      cfg.TokenFile,
 			WriteTokenFile: cfg.WriteTokenFile,
 			TLSConfig:      tlsCfg,

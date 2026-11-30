@@ -247,6 +247,8 @@ func configureParams(cfg Config) ConfigureParams {
 		ListenAddr:        cfg.ListenAddr,
 		Token:             cfg.Token,
 		WriteToken:        cfg.WriteToken,
+		NodeSecret:        cfg.NodeSecret,
+		NodeSecrets:       cfg.NodeSecrets,
 		AllowedNodes:      cfg.AllowedNodes,
 		TLSCert:           cfg.TLSCert,
 		TLSKey:            cfg.TLSKey,

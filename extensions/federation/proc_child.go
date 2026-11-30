@@ -132,6 +132,8 @@ func (s *ProcState) configure(p ConfigureParams) error {
 		RequestTimeout: DefaultRequestTimeout,
 		Token:          p.Token,
 		WriteToken:     p.WriteToken,
+		NodeSecret:     p.NodeSecret,
+		NodeSecrets:    p.NodeSecrets,
 		AllowedNodes:   p.AllowedNodes,
 		TLSCert:        p.TLSCert,
 		TLSKey:         p.TLSKey,
@@ -161,6 +163,7 @@ func (s *ProcState) configure(p ConfigureParams) error {
 		server.SetTokenFiles(cfg.TokenFile, cfg.WriteTokenFile)
 		server.SetTokenFiles(cfg.TokenFile, cfg.WriteTokenFile)
 		server.SetAllowedNodes(cfg.AllowedNodes)
+		server.SetNodeSecrets(cfg.NodeSecrets)
 		server.SetTLS(cfg.TLSCert, cfg.TLSKey)
 		server.SetTTL(cfg.ReportTTL)
 		if err := server.Start(); err != nil {
@@ -185,6 +188,7 @@ func (s *ProcState) configure(p ConfigureParams) error {
 			NodeID:         cfg.NodeID,
 			Token:          cfg.Token,
 			WriteToken:     cfg.WriteToken,
+			NodeSecret:     cfg.NodeSecret,
 			TokenFile:      cfg.TokenFile,
 			WriteTokenFile: cfg.WriteTokenFile,
 			TLSConfig:      tlsCfg,
