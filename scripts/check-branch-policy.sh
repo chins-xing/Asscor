@@ -6,10 +6,7 @@ set -euo pipefail
 branch="$(git rev-parse --abbrev-ref HEAD 2>/dev/null || true)"
 case "$branch" in
   main)
-    bad="$(git ls-files \
-      'internal/srddyn/*' \
-      'docs/1-current/whitepapers/SRD-DYN.md' \
-      'docs/2-experiments/SRD_DYN_TOPOLOGY_VALIDATION_*' 2>/dev/null || true)"
+    bad="$(git ls-files | grep -Ei '(^|/)srddyn/|SRD-DYN|SRD_DYN' || true)"
     if [ -n "$bad" ]; then
       echo "BRANCH_POLICY_VIOLATION: SRD-DYN is ARC-only; found on main:" >&2
       echo "$bad" >&2
