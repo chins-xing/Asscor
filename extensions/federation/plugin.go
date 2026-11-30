@@ -158,6 +158,8 @@ func (p *Plugin) Start(ctx context.Context) error {
 		collector := NewCollector()
 		server := NewMasterServer(collector, cfg.ListenAddr, cfg.Token)
 		server.SetWriteToken(cfg.WriteToken)
+		server.SetTokenFiles(cfg.TokenFile, cfg.WriteTokenFile)
+		server.SetTokenFiles(cfg.TokenFile, cfg.WriteTokenFile)
 		server.SetAllowedNodes(cfg.AllowedNodes)
 		server.SetTTL(cfg.ReportTTL)
 		server.SetTLS(cfg.TLSCert, cfg.TLSKey)
@@ -190,14 +192,16 @@ func (p *Plugin) Start(ctx context.Context) error {
 			return tlsErr
 		}
 		reporter, err := NewReporter(ReporterConfig{
-			MasterURL:  cfg.MasterURL,
-			NodeID:     cfg.NodeID,
-			Token:      cfg.Token,
-			WriteToken: cfg.WriteToken,
-			TLSConfig:  tlsCfg,
-			Interval:   cfg.ReportInterval,
-			Timeout:    cfg.RequestTimeout,
-			OnReport:   p.onReport,
+			MasterURL:      cfg.MasterURL,
+			NodeID:         cfg.NodeID,
+			Token:          cfg.Token,
+			WriteToken:     cfg.WriteToken,
+			TokenFile:      cfg.TokenFile,
+			WriteTokenFile: cfg.WriteTokenFile,
+			TLSConfig:      tlsCfg,
+			Interval:       cfg.ReportInterval,
+			Timeout:        cfg.RequestTimeout,
+			OnReport:       p.onReport,
 		})
 		if err != nil {
 			p.setState(kernel.PluginFailed)

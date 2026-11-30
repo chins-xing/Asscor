@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -97,5 +99,29 @@ func TestCollectorTTLAndDelete(t *testing.T) {
 	}
 	if !c.Delete("keep") || c.Count() != 0 {
 		t.Fatal("delete failed")
+	}
+}
+
+func TestTokenFileHotRotation(t *testing.T) {
+	dir := t.TempDir()
+	f := filepath.Join(dir, "token")
+	if err := os.WriteFile(f, []byte("new"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m := NewMasterServer(nil, "127.0.0.1:0", "old")
+	m.SetTokenFiles(f, "")
+	req := httptest.NewRequest(http.MethodGet, NodesPath, nil)
+	req.Header.Set(TokenHeader, "old")
+	rr := httptest.NewRecorder()
+	m.Handler().ServeHTTP(rr, req)
+	if rr.Code != http.StatusUnauthorized {
+		t.Fatalf("old token = %d, want 401", rr.Code)
+	}
+	req = httptest.NewRequest(http.MethodGet, NodesPath, nil)
+	req.Header.Set(TokenHeader, "new")
+	rr = httptest.NewRecorder()
+	m.Handler().ServeHTTP(rr, req)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("new token = %d, want 200", rr.Code)
 	}
 }

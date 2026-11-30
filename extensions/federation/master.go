@@ -12,6 +12,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -49,12 +50,14 @@ const (
 // reported immediately) but the serve loop runs in the background — Start
 // never blocks kernel bootstrap.
 type MasterServer struct {
-	collector  *Collector
-	listenAddr string
-	token      string
-	writeToken string
-	tlsCert    string
-	tlsKey     string
+	collector      *Collector
+	listenAddr     string
+	token          string
+	writeToken     string
+	tokenFile      string
+	writeTokenFile string
+	tlsCert        string
+	tlsKey         string
 
 	limiter *kernel.RateLimiter
 	sem     chan struct{}
@@ -93,6 +96,31 @@ func (m *MasterServer) SetWriteToken(token string) {
 	m.mu.Lock()
 	m.writeToken = token
 	m.mu.Unlock()
+}
+
+// SetTokenFiles enables hot rotation: when set, the token is read from the
+// file per request (falling back to the configured value on read errors).
+func (m *MasterServer) SetTokenFiles(readFile, writeFile string) {
+	m.mu.Lock()
+	m.tokenFile, m.writeTokenFile = readFile, writeFile
+	m.mu.Unlock()
+}
+
+func (m *MasterServer) currentToken(file, fallback string) string {
+	if file == "" {
+		return fallback
+	}
+	b, err := os.ReadFile(file)
+	if err != nil {
+		return fallback
+	}
+	return strings.TrimSpace(string(b))
+}
+
+func (m *MasterServer) tokenValues() (string, string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.currentToken(m.tokenFile, m.token), m.currentToken(m.writeTokenFile, m.writeToken)
 }
 
 // SetAllowedNodes restricts accepted report node IDs. Empty means
@@ -255,9 +283,7 @@ func (m *MasterServer) rateLimited(next http.Handler) http.Handler {
 }
 
 func (m *MasterServer) verifySignature(r *http.Request, body []byte) error {
-	m.mu.Lock()
-	secret := m.writeToken
-	m.mu.Unlock()
+	_, secret := m.tokenValues()
 	if secret == "" {
 		return nil // legacy demo mode
 	}
@@ -288,9 +314,7 @@ func (m *MasterServer) verifySignature(r *http.Request, body []byte) error {
 }
 
 func (m *MasterServer) authorizedWrite(r *http.Request) bool {
-	m.mu.Lock()
-	writeToken := m.writeToken
-	m.mu.Unlock()
+	_, writeToken := m.tokenValues()
 	if writeToken == "" {
 		return m.authorized(r)
 	}
@@ -299,11 +323,12 @@ func (m *MasterServer) authorizedWrite(r *http.Request) bool {
 }
 
 func (m *MasterServer) authorized(r *http.Request) bool {
-	if m.token == "" {
+	token, _ := m.tokenValues()
+	if token == "" {
 		return true
 	}
 	got := r.Header.Get(TokenHeader)
-	return subtle.ConstantTimeCompare([]byte(got), []byte(m.token)) == 1
+	return subtle.ConstantTimeCompare([]byte(got), []byte(token)) == 1
 }
 
 func (m *MasterServer) handleReport(w http.ResponseWriter, r *http.Request) {
@@ -313,9 +338,8 @@ func (m *MasterServer) handleReport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !m.authorizedWrite(r) {
-		m.mu.Lock()
-		configured := m.writeToken != ""
-		m.mu.Unlock()
+		_, wt := m.tokenValues()
+		configured := wt != ""
 		if configured {
 			writeJSONError(w, http.StatusForbidden, "invalid federation write token")
 		} else {
@@ -324,6 +348,12 @@ func (m *MasterServer) handleReport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if _, wt := m.tokenValues(); wt != "" {
+		if ct := r.Header.Get("Content-Type"); !strings.HasPrefix(strings.ToLower(ct), "application/json") {
+			writeJSONError(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
+			return
+		}
+	}
 	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxReportBody))
 	if err != nil {
 		writeJSONError(w, http.StatusBadRequest, "read body: "+err.Error())

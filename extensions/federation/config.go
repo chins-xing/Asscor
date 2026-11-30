@@ -83,11 +83,14 @@ type Config struct {
 	RequestTimeout   time.Duration
 	Token            string
 	WriteToken       string
+	TokenFile        string
+	WriteTokenFile   string
 	AllowedNodes     []string
 	ReportTTL        time.Duration
 	TLSCert          string
 	TLSKey           string
 	TLSCA            string
+	RequireTLS       bool
 }
 
 // Defaults returns the effective defaults used when the section is absent or
@@ -179,9 +182,12 @@ func ParseConfig(get func(string) string) (Config, error) {
 	}
 	cfg.Token = get("federation.token")
 	cfg.WriteToken = get("federation.write_token")
+	cfg.TokenFile = strings.TrimSpace(get("federation.token_file"))
+	cfg.WriteTokenFile = strings.TrimSpace(get("federation.write_token_file"))
 	cfg.TLSCert = strings.TrimSpace(get("federation.tls_cert"))
 	cfg.TLSKey = strings.TrimSpace(get("federation.tls_key"))
 	cfg.TLSCA = strings.TrimSpace(get("federation.tls_ca"))
+	cfg.RequireTLS = strings.EqualFold(strings.TrimSpace(get("federation.require_tls")), "true") || strings.TrimSpace(get("federation.require_tls")) == "1"
 	if (cfg.TLSCert == "") != (cfg.TLSKey == "") {
 		return cfg, fmt.Errorf("[federation] tls_cert and tls_key must be set together")
 	}
@@ -226,6 +232,9 @@ func ParseConfig(get func(string) string) (Config, error) {
 		// Audit D-01: never expose an unauthenticated master. Without this
 		// check an omitted token silently authorized every request, and the
 		// default listen address is all interfaces.
+		if cfg.RequireTLS && (cfg.TLSCert == "" || cfg.TLSKey == "") {
+			return cfg, fmt.Errorf("[federation] require_tls needs tls_cert and tls_key")
+		}
 		if strings.TrimSpace(cfg.Token) == "" && !isLoopbackListen(cfg.ListenAddr) {
 			return cfg, fmt.Errorf("[federation] role=master with empty token requires a loopback listen_addr (got %q); set [federation] token or bind 127.0.0.1", cfg.ListenAddr)
 		}

@@ -12,6 +12,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -23,17 +24,19 @@ import (
 // ReporterConfig configures the node→master reporter. Zero values fall back to
 // the package defaults, except MasterURL (required).
 type ReporterConfig struct {
-	MasterURL   string
-	NodeID      string
-	Token       string
-	WriteToken  string
-	TLSConfig   *tls.Config
-	Interval    time.Duration
-	Timeout     time.Duration
-	MaxAttempts int
-	Backoff     time.Duration
-	HTTPClient  *http.Client // optional (tests / custom TLS); Timeout is set per attempt
-	MaxBackoff  time.Duration
+	MasterURL      string
+	NodeID         string
+	Token          string
+	WriteToken     string
+	TokenFile      string
+	WriteTokenFile string
+	TLSConfig      *tls.Config
+	Interval       time.Duration
+	Timeout        time.Duration
+	MaxAttempts    int
+	Backoff        time.Duration
+	HTTPClient     *http.Client // optional (tests / custom TLS); Timeout is set per attempt
+	MaxBackoff     time.Duration
 	// OnReport is called after every cycle with the final outcome (nil error =
 	// sent). The plugin uses it for component-scoped logging; nil is allowed.
 	OnReport func(err error, attempts int)
@@ -146,6 +149,17 @@ func (r *Reporter) Report(ctx context.Context, report NodeReport) error {
 		r.reportURL(), attempts, lastErr)
 }
 
+func (r *Reporter) secret(file, fallback string) string {
+	if file == "" {
+		return fallback
+	}
+	b, err := os.ReadFile(file)
+	if err != nil {
+		return fallback
+	}
+	return strings.TrimSpace(string(b))
+}
+
 func (r *Reporter) notify(err error, attempts int) {
 	if r.cfg.OnReport != nil {
 		r.cfg.OnReport(err, attempts)
@@ -161,12 +175,14 @@ func (r *Reporter) postOnce(ctx context.Context, payload []byte) error {
 		return fmt.Errorf("build request: %w", err)
 	}
 	req.Header.Set("Content-Type", "application/json")
-	if r.cfg.Token != "" {
-		req.Header.Set(TokenHeader, r.cfg.Token)
+	token := r.secret(r.cfg.TokenFile, r.cfg.Token)
+	writeToken := r.secret(r.cfg.WriteTokenFile, r.cfg.WriteToken)
+	if token != "" {
+		req.Header.Set(TokenHeader, token)
 	}
-	if r.cfg.WriteToken != "" {
+	if writeToken != "" {
 		ts := strconv.FormatInt(time.Now().Unix(), 10)
-		mac := hmac.New(sha256.New, []byte(r.cfg.WriteToken))
+		mac := hmac.New(sha256.New, []byte(writeToken))
 		mac.Write([]byte(ts))
 		mac.Write([]byte("\n"))
 		mac.Write(payload)
