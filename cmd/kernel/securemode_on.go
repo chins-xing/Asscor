@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -112,6 +113,15 @@ func newSecureModeConfigReloader(k *kernel.Kernel, assessor kernel.AssessorInter
 		k.SetConfigObj(cfg)
 		if assessor != nil {
 			assessor.ReloadConfig(cfg)
+		}
+		if v, ok := k.Container().ResolveNamed("federation"); ok {
+			if r, ok := v.(interface {
+				Reload(context.Context, kernel.KernelContext) error
+			}); ok {
+				if err := r.Reload(k.Context(), k); err != nil {
+					logger.WithComponent("kernel").Warn("federation reload after secure-mode config failed", "error", err)
+				}
+			}
 		}
 		k.Bus().Publish(k.Context(), kernel.Message{
 			Topic:   kernel.TopicConfigReloaded,
