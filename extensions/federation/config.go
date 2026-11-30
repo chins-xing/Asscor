@@ -74,26 +74,27 @@ const (
 
 // Config is the parsed [federation] section.
 type Config struct {
-	Role             Role
-	NodeID           string
-	MasterURL        string
-	ListenAddr       string
-	ReportInterval   time.Duration
-	SnapshotInterval time.Duration // kernel→child snapshot cadence (audit A4)
-	RequestTimeout   time.Duration
-	Token            string
-	WriteToken       string
-	TokenFile        string
-	WriteTokenFile   string
-	AllowedNodes     []string
-	NodeSecrets      map[string]string
-	NodeSecret       string
-	ReportTTL        time.Duration
-	TLSCert          string
-	TLSKey           string
-	TLSCA            string
-	RequireTLS       bool
-	AllowPlaintext   bool
+	Role               Role
+	NodeID             string
+	MasterURL          string
+	ListenAddr         string
+	ReportInterval     time.Duration
+	SnapshotInterval   time.Duration // kernel→child snapshot cadence (audit A4)
+	RequestTimeout     time.Duration
+	Token              string
+	WriteToken         string
+	TokenFile          string
+	WriteTokenFile     string
+	AllowedNodes       []string
+	NodeSecrets        map[string]string
+	NodeSecret         string
+	ReportTTL          time.Duration
+	TLSCert            string
+	TLSKey             string
+	TLSCA              string
+	RequireTLS         bool
+	RequireNodeSecrets bool
+	AllowPlaintext     bool
 }
 
 // Defaults returns the effective defaults used when the section is absent or
@@ -192,6 +193,7 @@ func ParseConfig(get func(string) string) (Config, error) {
 	cfg.TLSCA = strings.TrimSpace(get("federation.tls_ca"))
 	cfg.RequireTLS = strings.EqualFold(strings.TrimSpace(get("federation.require_tls")), "true") || strings.TrimSpace(get("federation.require_tls")) == "1"
 	cfg.AllowPlaintext = strings.EqualFold(strings.TrimSpace(get("federation.allow_plaintext")), "true") || strings.TrimSpace(get("federation.allow_plaintext")) == "1"
+	cfg.RequireNodeSecrets = strings.EqualFold(strings.TrimSpace(get("federation.require_node_secrets")), "true") || strings.TrimSpace(get("federation.require_node_secrets")) == "1"
 	if (cfg.TLSCert == "") != (cfg.TLSKey == "") {
 		return cfg, fmt.Errorf("[federation] tls_cert and tls_key must be set together")
 	}
@@ -234,6 +236,9 @@ func ParseConfig(get func(string) string) (Config, error) {
 		if cfg.MasterURL == "" {
 			return cfg, fmt.Errorf("[federation] role=node requires master_url")
 		}
+		if cfg.RequireNodeSecrets && cfg.NodeSecret == "" {
+			return cfg, fmt.Errorf("[federation] require_node_secrets requires node_secret")
+		}
 		if cfg.NodeID == "" {
 			if h, herr := os.Hostname(); herr == nil {
 				cfg.NodeID = h
@@ -254,6 +259,9 @@ func ParseConfig(get func(string) string) (Config, error) {
 		}
 		if strings.TrimSpace(cfg.Token) == "" && !isLoopbackListen(cfg.ListenAddr) {
 			return cfg, fmt.Errorf("[federation] role=master with empty token requires a loopback listen_addr (got %q); set [federation] token or bind 127.0.0.1", cfg.ListenAddr)
+		}
+		if cfg.RequireNodeSecrets && len(cfg.NodeSecrets) == 0 {
+			return cfg, fmt.Errorf("[federation] require_node_secrets requires node_secrets")
 		}
 		if !isLoopbackListen(cfg.ListenAddr) && !cfg.AllowPlaintext && (cfg.TLSCert == "" || cfg.TLSKey == "") {
 			return cfg, fmt.Errorf("[federation] non-loopback master requires tls_cert/tls_key (or explicit allow_plaintext=true for a demo)")

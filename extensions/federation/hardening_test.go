@@ -128,3 +128,32 @@ func TestTokenFileHotRotation(t *testing.T) {
 		t.Fatalf("new token = %d, want 200", rr.Code)
 	}
 }
+
+func TestRequireNodeSecrets(t *testing.T) {
+	master := map[string]string{
+		"federation.role":                 "master",
+		"federation.listen_addr":          "127.0.0.1:0",
+		"federation.token":                "tok",
+		"federation.require_node_secrets": "true",
+	}
+	if _, err := ParseConfig(cfgGetter(master)); err == nil {
+		t.Fatal("master without node_secrets must fail when required")
+	}
+	master["federation.node_secrets"] = "nk1:s1"
+	if _, err := ParseConfig(cfgGetter(master)); err != nil {
+		t.Fatal(err)
+	}
+	node := map[string]string{
+		"federation.role":                 "node",
+		"federation.master_url":           "https://m:5099",
+		"federation.node_id":              "nk1",
+		"federation.require_node_secrets": "true",
+	}
+	if _, err := ParseConfig(cfgGetter(node)); err == nil {
+		t.Fatal("node without node_secret must fail when required")
+	}
+	node["federation.node_secret"] = "s1"
+	if _, err := ParseConfig(cfgGetter(node)); err != nil {
+		t.Fatal(err)
+	}
+}

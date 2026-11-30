@@ -10,7 +10,7 @@
 | N4 | 全量序列化 `/nodes`、`/export` 无分页 | P1 | **部分修复** | `limit/offset`（默认 32，最大 64）、`total/next`、8MB 上限；`TestNodesPaginationAndAllowlist` |
 | N5 | 空闲连接/慢连接无硬上限 | P1 | **部分修复** | `MaxConnections=512`、`ReadHeaderTimeout=5s`、在飞 64；15k 空闲测试原本无影响 |
 | N6 | demo token 明文 HTTP 传输 | P0 | **已修复** | 非 loopback master 无 TLS 拒绝启动；`require_tls`/`tls_cert/tls_key`，reporter HTTPS/CA；lab 仅 TLS 监听，HTTP 400 |
-| N7 | 任意 `node_id` 可抢注/覆盖，无身份绑定 | P0 | **部分修复（per-node PSK）** | 新增 `[federation] node_secrets` / `node_secret`；配置后 report 必须用该 node 的 HMAC secret，共享 write_token 不能冒签；`TestPerNodeSecretIdentity` |
+| N7 | 任意 `node_id` 可抢注/覆盖，无身份绑定 | P0 | **已修复（强制 per-node）** | `node_secrets`/`node_secret` + `require_node_secrets`；lab 已配置 nk1–nk3，共享 token 无签名写入 403；`TestPerNodeSecretIdentity`、`TestRequireNodeSecrets` |
 | N8 | report 无签名/防重放 | P1 | **已修复** | `X-Federation-Timestamp` + HMAC-SHA256(write_token, ts+body)，5 分钟窗口；`TestReportRequiresWriteTokenWhenConfigured` |
 | N9 | `/federation/export` 全量、无响应上限 | P1 | **已修复** | 分页 + `json.Encoder` 直接流式写出；不再先 Marshal 整个响应 |
 | N10 | 5099 与 50051/50052 同进程，OOM 一起停 | P1 | **已修复（Linux fail-closed）** | child `GOMEMLIMIT=512MiB`、`oom_score_adj=1000`、cgroup v2 `memory.max=768M`/`pids.max=64`；cgroup 不可用时 child 不启动，kernel 保留 50051/50052 |
