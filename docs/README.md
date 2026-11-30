@@ -90,7 +90,6 @@ docs/
 | [ASSCOR 扩展白皮书：内核安全域.md](1-current/whitepapers/ASSCOR%20扩展白皮书：内核安全域.md) | kernel_security 域的设计与实现 |
 | [SSAM与SRD算法可移植性白皮书.md](1-current/whitepapers/SSAM与SRD算法可移植性白皮书.md) | 算法跨项目可移植性论述 |
 | [Systemic Risk Dynamics（SRD）白皮书.md](1-current/whitepapers/Systemic%20Risk%20Dynamics（SRD）白皮书.md) | Prism/SRD 风险传播模型 |
-| [SRD-DYN.md](1-current/whitepapers/SRD-DYN.md) | 风险动力学分叉规范 v0.0.1（原 SRD v0.2.3 冻结为对照） |
 | [Secure Mode 安全模式白皮书.md](1-current/whitepapers/Secure%20Mode%20安全模式白皮书.md) | Secure Mode 设计与实现 |
 
 ### 指南（`1-current/guides/`）
@@ -118,6 +117,9 @@ docs/
 | [asscor-architecture-review-zh/](1-current/reference/asscor-architecture-review-zh/) | 20 章中文架构审查（同上） |
 
 ## 三、实验（`2-experiments/`）
+> **SRD-DYN 仅属于 ARC**：`internal/srddyn/` 与 SRD-DYN 设计/验证文档不在 main；main 只保留加固与修复。
+
+
 
 | 入口 | 说明 |
 |---|---|
@@ -127,7 +129,6 @@ docs/
 | [variance-report.md](2-experiments/variance-report.md) | 重复性与方差报告 |
 | [CONFIDENCE_SENSITIVITY_2026-10-22.md](2-experiments/CONFIDENCE_SENSITIVITY_2026-10-22.md) | 方向① 先验敏感性（非标定） |
 | [clab-lab/](2-experiments/clab-lab/) | 实验脚手架数据（`data/*.jsonl`） |
-| [SRD_DYN_TOPOLOGY_VALIDATION_2026-11-28.md](2-experiments/SRD_DYN_TOPOLOGY_VALIDATION_2026-11-28.md) | SRD-DYN + LayeredGraph 本地/dl360 分层验证 |
 | [SECURE_MODE_TPM_VALIDATION_2026-11-30.md](2-experiments/SECURE_MODE_TPM_VALIDATION_2026-11-30.md) | Secure Mode TPM 强制绑定验证：seal/unseal、fail-closed、swtpm |
 | [ASSCOR_REDTEAM_2026-11-30.md](2-experiments/ASSCOR_REDTEAM_2026-11-30.md) | ASSCOR 十二轮红队演练：DoS、分数视图篡改、8 轮分级权限静默改分 |
 | [NETWORK_FINDINGS_BACKLOG_2026-11-30.md](3-audits/NETWORK_FINDINGS_BACKLOG_2026-11-30.md) | 网络层红队问题清单与修复状态 |
