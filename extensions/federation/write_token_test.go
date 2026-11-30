@@ -19,6 +19,7 @@ func signedReportRequest(body, writeToken string) *http.Request {
 	mac.Write([]byte(ts))
 	mac.Write([]byte("\n"))
 	mac.Write([]byte(body))
+	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set(WriteTokenHeader, writeToken)
 	req.Header.Set(TimestampHeader, ts)
 	req.Header.Set(SignatureHeader, hex.EncodeToString(mac.Sum(nil)))
