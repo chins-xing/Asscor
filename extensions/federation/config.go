@@ -91,6 +91,7 @@ type Config struct {
 	TLSKey           string
 	TLSCA            string
 	RequireTLS       bool
+	AllowPlaintext   bool
 }
 
 // Defaults returns the effective defaults used when the section is absent or
@@ -188,6 +189,7 @@ func ParseConfig(get func(string) string) (Config, error) {
 	cfg.TLSKey = strings.TrimSpace(get("federation.tls_key"))
 	cfg.TLSCA = strings.TrimSpace(get("federation.tls_ca"))
 	cfg.RequireTLS = strings.EqualFold(strings.TrimSpace(get("federation.require_tls")), "true") || strings.TrimSpace(get("federation.require_tls")) == "1"
+	cfg.AllowPlaintext = strings.EqualFold(strings.TrimSpace(get("federation.allow_plaintext")), "true") || strings.TrimSpace(get("federation.allow_plaintext")) == "1"
 	if (cfg.TLSCert == "") != (cfg.TLSKey == "") {
 		return cfg, fmt.Errorf("[federation] tls_cert and tls_key must be set together")
 	}
@@ -237,6 +239,9 @@ func ParseConfig(get func(string) string) (Config, error) {
 		}
 		if strings.TrimSpace(cfg.Token) == "" && !isLoopbackListen(cfg.ListenAddr) {
 			return cfg, fmt.Errorf("[federation] role=master with empty token requires a loopback listen_addr (got %q); set [federation] token or bind 127.0.0.1", cfg.ListenAddr)
+		}
+		if !isLoopbackListen(cfg.ListenAddr) && !cfg.AllowPlaintext && (cfg.TLSCert == "" || cfg.TLSKey == "") {
+			return cfg, fmt.Errorf("[federation] non-loopback master requires tls_cert/tls_key (or explicit allow_plaintext=true for a demo)")
 		}
 	}
 	return cfg, nil

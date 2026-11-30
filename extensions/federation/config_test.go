@@ -15,8 +15,9 @@ func TestParseConfigMasterRequiresTokenOutsideLoopback(t *testing.T) {
 	for _, listen := range []string{"", ":5099", "0.0.0.0:5099", "[::]:5099"} {
 		t.Run(listen, func(t *testing.T) {
 			_, err := ParseConfig(cfgGetter(map[string]string{
-				"federation.role":        "master",
-				"federation.listen_addr": listen,
+				"federation.role":            "master",
+				"federation.listen_addr":     listen,
+				"federation.allow_plaintext": "true",
 			}))
 			if err == nil {
 				t.Fatalf("role=master listen=%q token empty must fail", listen)
@@ -47,9 +48,10 @@ func TestParseConfigMasterLoopbackWithoutTokenAllowed(t *testing.T) {
 
 func TestParseConfigMasterTokenOutsideLoopbackAllowed(t *testing.T) {
 	cfg, err := ParseConfig(cfgGetter(map[string]string{
-		"federation.role":        "master",
-		"federation.listen_addr": ":5099",
-		"federation.token":       "secret",
+		"federation.role":            "master",
+		"federation.listen_addr":     ":5099",
+		"federation.token":           "secret",
+		"federation.allow_plaintext": "true",
 	}))
 	if err != nil {
 		t.Fatalf("token-protected master must parse: %v", err)
