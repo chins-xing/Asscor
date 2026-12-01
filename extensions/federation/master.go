@@ -509,10 +509,35 @@ func pageParams(r *http.Request) (limit, offset int) {
 	return limit, offset
 }
 
+type limitedWriter struct {
+	w       io.Writer
+	remain  int
+	tooLong bool
+}
+
+func (l *limitedWriter) Write(p []byte) (int, error) {
+	if l.tooLong || len(p) > l.remain {
+		l.tooLong = true
+		return 0, fmt.Errorf("federation response exceeds %d bytes", maxResponseBytes)
+	}
+	n, err := l.w.Write(p)
+	l.remain -= n
+	return n, err
+}
+
 func writeJSONStream(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(v)
+	lw := &limitedWriter{w: w, remain: maxResponseBytes}
+	if err := json.NewEncoder(lw).Encode(v); err != nil {
+		// The status is already 200; close the connection so the client sees a
+		// truncated body instead of an unbounded/amplified response.
+		if hj, ok := w.(http.Hijacker); ok {
+			if conn, _, herr := hj.Hijack(); herr == nil {
+				_ = conn.Close()
+			}
+		}
+	}
 }
 
 func writeJSONBounded(w http.ResponseWriter, status int, v any) {
