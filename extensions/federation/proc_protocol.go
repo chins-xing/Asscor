@@ -30,6 +30,8 @@ type ConfigureParams struct {
 	ListenAddr        string            `json:"listen_addr"`
 	Token             string            `json:"token"`
 	WriteToken        string            `json:"write_token"`
+	TokenFile         string            `json:"token_file,omitempty"`
+	WriteTokenFile    string            `json:"write_token_file,omitempty"`
 	NodeSecret        string            `json:"node_secret,omitempty"`
 	NodeSecrets       map[string]string `json:"node_secrets,omitempty"`
 	AllowedNodes      []string          `json:"allowed_nodes,omitempty"`
