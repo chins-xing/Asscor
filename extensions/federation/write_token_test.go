@@ -89,3 +89,24 @@ func TestPerNodeSecretIdentity(t *testing.T) {
 		t.Fatalf("unknown node = %d, want 403", rr.Code)
 	}
 }
+
+func TestReportReplayRejected(t *testing.T) {
+	m := NewMasterServer(nil, "127.0.0.1:0", "read")
+	m.SetWriteToken("write")
+	m.SetNodeSecrets(map[string]string{"n1": "s1"})
+	body := `{"node_id":"n1","avg_ssam":1}`
+	req := signedReportRequest(body, "s1")
+	req.Header.Set(WriteTokenHeader, "write")
+	rr := httptest.NewRecorder()
+	m.Handler().ServeHTTP(rr, req)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("first = %d", rr.Code)
+	}
+	req2 := signedReportRequest(body, "s1")
+	req2.Header.Set(WriteTokenHeader, "write")
+	rr = httptest.NewRecorder()
+	m.Handler().ServeHTTP(rr, req2)
+	if rr.Code != http.StatusForbidden {
+		t.Fatalf("replay = %d, want 403", rr.Code)
+	}
+}

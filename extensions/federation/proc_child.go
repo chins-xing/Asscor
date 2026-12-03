@@ -132,6 +132,8 @@ func (s *ProcState) configure(p ConfigureParams) error {
 		RequestTimeout: DefaultRequestTimeout,
 		Token:          p.Token,
 		WriteToken:     p.WriteToken,
+		TokenFile:      p.TokenFile,
+		WriteTokenFile: p.WriteTokenFile,
 		NodeSecret:     p.NodeSecret,
 		NodeSecrets:    p.NodeSecrets,
 		AllowedNodes:   p.AllowedNodes,
@@ -160,7 +162,6 @@ func (s *ProcState) configure(p ConfigureParams) error {
 		collector := NewCollector()
 		server := NewMasterServer(collector, cfg.ListenAddr, cfg.Token)
 		server.SetWriteToken(cfg.WriteToken)
-		server.SetTokenFiles(cfg.TokenFile, cfg.WriteTokenFile)
 		server.SetTokenFiles(cfg.TokenFile, cfg.WriteTokenFile)
 		server.SetAllowedNodes(cfg.AllowedNodes)
 		server.SetNodeSecrets(cfg.NodeSecrets)

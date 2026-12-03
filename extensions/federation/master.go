@@ -68,6 +68,7 @@ type MasterServer struct {
 	conns       map[net.Conn]struct{}
 	ipMu        sync.Mutex
 	ipCounts    map[string]int
+	seenSigs    map[string]time.Time
 
 	mu  sync.Mutex
 	ln  net.Listener
@@ -92,6 +93,7 @@ func NewMasterServer(collector *Collector, listenAddr, token string) *MasterServ
 		sem:      make(chan struct{}, maxInFlight),
 		conns:    make(map[net.Conn]struct{}),
 		ipCounts: make(map[string]int),
+		seenSigs: make(map[string]time.Time),
 	}
 }
 
@@ -360,6 +362,23 @@ func (m *MasterServer) verifySignature(r *http.Request, body []byte, nodeID stri
 	if subtle.ConstantTimeCompare([]byte(sig), []byte(want)) != 1 {
 		return fmt.Errorf("invalid federation signature")
 	}
+	now := time.Now()
+	m.mu.Lock()
+	for s, at := range m.seenSigs {
+		if now.Sub(at) > 5*time.Minute {
+			delete(m.seenSigs, s)
+		}
+	}
+	if _, ok := m.seenSigs[sig]; ok {
+		m.mu.Unlock()
+		return fmt.Errorf("replayed federation signature")
+	}
+	if len(m.seenSigs) >= 4096 {
+		m.mu.Unlock()
+		return fmt.Errorf("federation replay cache full")
+	}
+	m.seenSigs[sig] = now
+	m.mu.Unlock()
 	return nil
 }
 
