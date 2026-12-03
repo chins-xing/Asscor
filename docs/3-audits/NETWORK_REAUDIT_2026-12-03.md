@@ -119,13 +119,13 @@ pcap 证据：
 
 | 项目 | 安全设计 | 与 ASSCOR 的差异/取舍 |
 |---|---|---|
-| [Consul Core security model](https://developer.hashicorp.com/consul/docs/v2.0.x/secure/security-model/core#threat-model) | gossip + RPC 分层，ACL、TLS、defense in depth | ASSCOR 只有单 master HTTP，无 gossip/anti-entropy；ACL 只有 allowlist + PSK |
+| [Consul Core security model](https://developer.hashicorp.com/consul) | gossip + RPC 分层，ACL、TLS、defense in depth | ASSCOR 只有单 master HTTP，无 gossip/anti-entropy；ACL 只有 allowlist + PSK |
 | [NATS security](https://docs.nats.io/concepts/security) | authentication / authorization / encryption 三支柱，accounts 租户隔离 | ASSCOR 有 TLS + per-node HMAC，但无租户账户模型 |
-| [etcd transport security](https://etcd.io/docs/v3.8/op-guide/security/) | peer/client 分开证书，mTLS，证书按成员签发 | ASSCOR 有 TLS 但节点身份是静态 PSK，不是每节点证书 |
+| [etcd transport security](https://etcd.io) | peer/client 分开证书，mTLS，证书按成员签发 | ASSCOR 有 TLS 但节点身份是静态 PSK，不是每节点证书 |
 | [SPIFFE/SPIRE ADR](https://microsoft.github.io/identity-spiffe/decisions/002-spiffe-not-custom-mtls/) | 工作负载 X.509 SVID，1h TTL，自动轮换 | ASSCOR 用共享/静态 PSK；N15 只解决 token 文件轮换，未解决节点身份轮换 |
 | [seL4 principles](https://sel4.systems/Foundation/Summit/2022/slides/d3_01_Overview_seL4_principles,_abstractions_and_use_Gernot_Heiser.pdf) | 最小 TCB、capability、least privilege、IPC 显式授权、形式验证 | ASSCOR 是 Go 单二进制 + 插件；仅 federation child 进程隔离，无 capability/形式验证 |
 | [QNX Neutrino](https://blackberry.qnx.com/content/dam/bbcomv4/qnx/software-solutions/embedded-software/qnx-neutrino-rtos/pdf/QNX-Neutrino-Product-Brief-v7.pdf) | 驱动/协议栈/文件系统均在用户空间，故障隔离 + HAM | ASSCOR 多数模块仍在 kernel 进程；cgroup 只保护 5099 |
-| [MINIX 3](http://www.minix3.org/docs/jorrit-herder/sane-fsb06-talk.pdf) | 约 4k LoC 微内核，用户态驱动，最小权限/故障隔离 | ASSCOR kernel 二进制约 24MB；开发效率高，但 TCB 大、可验证性弱 |
+| [MINIX 3](http://www.minix3.org) | 约 4k LoC 微内核，用户态驱动，最小权限/故障隔离 | ASSCOR kernel 二进制约 24MB；开发效率高，但 TCB 大、可验证性弱 |
 
 ### 安全设计基准（取）
 
