@@ -41,9 +41,9 @@ python3 /tmp/net_audit2.py   # N5/N8/N11 补充
 | N6 明文 HTTP | `http://:5099` | 3×400 `Client sent an HTTP request to an HTTPS server` | PASS |
 | N7 身份 | 无签名/错签名/正确 per-node 签名 | 3×`403/403/200` | PASS |
 | N8 重放 | 同签名连续两次 | 修复前 3×`200/200`；修复后 `200/403`、之后 `403/403` | **FAIL→PASS** |
-| N9 export | `limit=1&offset=0` | 3×200 | PASS（流式/分页；小数据未触发 8MiB） |
+| N9 export | 64 节点×256 facts，`limit=64` | 3×200；最大 7,113,326 bytes | PASS（低于 8MiB，未触发截断；见 §5.1） |
 | N10 cgroup | 读 `memory.max`/cgroup.procs/oom_score_adj | 3×`805306368`、child 在 cgroup、`oom_score_adj=1000` | PASS（未做 OOM 压测） |
-| N11 每 IP | 12 个慢 body TLS 连接 | 3×`8 held + 4×429` | PASS（单 IP）；全局 64 饱和仍 503 |
+| N11 每 IP/全局 | 12 个慢 body TLS；10 个 CT×8 慢连接 | 单 IP 3×`8 held + 4×429`；多源 3× normal probe=503 | 单 IP PASS；全局饱和仍 503（见 §5.2） |
 | N12 删除 | 签名 report 后 DELETE | 3×`200/200` | PASS |
 | N13 SAN | IP 直连 mTLS | 3×`Verify return code: 0 (ok)` | PASS |
 | N14 child token | N7 的 200 签名写 + N15 子进程 token_file | 3×通过 | PASS（间接；见 N15） |
@@ -92,6 +92,19 @@ iter=1 old=403 new=200
 iter=2 old=403 new=200
 iter=3 old=403 new=200
 ```
+
+### 5.1 N9 大 export 复测
+
+- 64 个唯一节点，每节点 256 host facts + 200 policy facts。
+- 3 次 `/federation/export?limit=64` 均为 200，最大 **7,113,326 bytes**。
+- 低于 8MiB，因此没有触发 `limitedWriter` 截断；说明当前 facts 上限下 export 最大体积仍可控。
+- 抓包：PVE `/root/t6/n9e.pcap`（约 74MB）。
+
+### 5.2 N11 多源全局饱和
+
+- 单 IP：12 个慢 body 连接 → 3×`8 held + 4×429`。
+- 多源：CT940–949 各 8 个慢连接（80 个），3× 从 CT970 正常探测均返回 **503**。
+- 结论：每 IP 配额有效，但不能阻止 10 个不同源同时持 token 打满全局 64；是租户/队列缺失，不是单 IP 漏洞。
 
 ## 5. 数据包与日志
 
