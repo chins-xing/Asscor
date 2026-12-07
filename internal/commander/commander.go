@@ -19,6 +19,7 @@ import (
 	apiv1 "github.com/chins-xing/asscor/api/v1"
 	"github.com/chins-xing/asscor/internal/kernel"
 	"github.com/chins-xing/asscor/internal/logger"
+	"github.com/chins-xing/asscor/internal/securemode"
 )
 
 // Module signs and distributes commands to Agents via gRPC, managing retry
@@ -98,6 +99,21 @@ func (m *Module) Init(ctx context.Context, kc kernel.KernelContext) error {
 	if key == "" {
 		key = os.Getenv("ASSCOR_HMAC_KEY")
 	}
+	if key == "" && os.Getenv("ASSCOR_TPM_KEYS") == "1" {
+		tpmKey, err := securemode.LoadOrCreateTPMStringKey(keyPath)
+		if err != nil {
+			logger.WithComponent("commander").Error("TPM-sealed HMAC key unavailable; command signing disabled", "error", err)
+		} else {
+			key = tpmKey
+			m.hmacKey = []byte(key)
+			m.keyMeta = keyMetadata{
+				CreatedAt: time.Now(),
+				ExpiresAt: time.Now().Add(hmacKeyMaxAge),
+				KeyHash:   sha256Hex([]byte(key)),
+			}
+			logger.WithComponent("commander").Info("loaded TPM-sealed HMAC key")
+		}
+	}
 	if key == "" {
 		savedKey, err := os.ReadFile(keyPath)
 		if err == nil && len(savedKey) > 0 {
@@ -158,7 +174,13 @@ func (m *Module) generateAndPersistKey(keyPath, metaPath string) {
 		logger.WithComponent("commander").Warn("failed to create key directory", "error", err)
 		return
 	}
-	if err := os.WriteFile(keyPath, []byte(key), 0600); err != nil {
+	if os.Getenv("ASSCOR_TPM_KEYS") == "1" {
+		if err := securemode.SealTPMStringKey(keyPath, key); err != nil {
+			logger.WithComponent("commander").Warn("failed to seal HMAC key to TPM", "path", keyPath, "error", err)
+		} else {
+			logger.WithComponent("commander").Info("generated and TPM-sealed HMAC key", "path", keyPath+".tpm")
+		}
+	} else if err := os.WriteFile(keyPath, []byte(key), 0600); err != nil {
 		logger.WithComponent("commander").Warn("failed to persist HMAC key", "path", keyPath, "error", err)
 	} else {
 		logger.WithComponent("commander").Info("generated and persisted HMAC key", "path", keyPath)
@@ -189,7 +211,11 @@ func (m *Module) rotateKey(keyPath, metaPath string) {
 	}
 	m.mu.Unlock()
 
-	if err := os.WriteFile(keyPath, []byte(newKey), 0600); err != nil {
+	if os.Getenv("ASSCOR_TPM_KEYS") == "1" {
+		if err := securemode.SealTPMStringKey(keyPath, newKey); err != nil {
+			logger.WithComponent("commander").Warn("failed to seal rotated HMAC key to TPM", "error", err)
+		}
+	} else if err := os.WriteFile(keyPath, []byte(newKey), 0600); err != nil {
 		logger.WithComponent("commander").Warn("failed to persist rotated HMAC key", "error", err)
 	}
 	metaData, _ := json.Marshal(m.keyMeta)
