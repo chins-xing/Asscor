@@ -92,7 +92,7 @@ ASSCOR 尚未实现。
 | 层 | 成熟设计 | ASSCOR 当前 | 差距 |
 |---|---|---|---|
 | 平台身份 | EK + 证书 | 无 EK 证书校验 | 无平台身份证明 |
-| 证明身份 | AK + quote + verifier | 持久 AK、quote evidence、本地验签、pinned AK/PCR 策略、策略 Ed25519 签名、AK 证书签发/校验 | 无注册库/吊销、无远端参考值服务 |
+| 证明身份 | AK + quote + verifier | 持久 AK、quote evidence、本地验签、pinned AK/PCR 策略、策略签名、AK 证书、本地 registry/吊销 | 无远端 verifier/参考值分发 |
 | 存储根 | SRK | SRK（owner） | 基本一致 |
 | 密封策略 | PCR policy + signed policy | PCR policy | 无签名策略 |
 | PCR 选择 | 7/11/14 | 默认 7/11/14 | 已对齐 |

@@ -108,7 +108,8 @@ PASS TestRealTPMKernelBinding   (swtpm)
 - 新增 `VerifyAttestation`：用返回的 AK 公钥验 RSA 签名，并校验 nonce、PCR 选择、PCR 摘要。错误 nonce 实测被拒绝。
 - 新增本地 verifier `AttestationPolicy`：固定 AK 公钥哈希 + 期望 PCR 值；`Verify` 先验签/nonce/PCR 摘要，再比对 pinned AK 与参考 PCR。策略可 `Save`/`Load`（0600），并支持 Ed25519 `SignPolicy`/`VerifyPolicySignature`（篡改参考值会失败）。
 - 新增 AK 证书签发/校验：`IssueAKCertificate` 用部署 CA 为 quote AK 签 X.509；`VerifyAKCertificate` 验证链并比对 AK 公钥。
-- 边界：证书签发只解决“AK 公钥被 CA 签过”，仍没有注册库、吊销、远端 verifier/参考值服务。
+- 新增本地 AK registry：`Register` 验签后登记 AK 哈希/证书哈希；`Revoke` 标记吊销；`VerifyRegistered` 要求已登记、未吊销、证书匹配；JSON 持久化 0600。
+- 边界：registry 是本地权威，仍没有远端 verifier/参考值分发服务；吊销不会传播到其它部署。
 
 ## 联邦上报
 
