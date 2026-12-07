@@ -428,7 +428,8 @@ agent 侧不再只密封临时密码：
 - `VerifyAttestation` 可用 AK 公钥验签，并校验 nonce、PCR 选择与 PCR 摘要；错误 nonce 会被拒绝。
 - `AttestationPolicy` 固定 AK 公钥哈希与期望 PCR，提供本地参考值验证（可保存/加载，0600），并支持 Ed25519 签名/验签。
 - `IssueAKCertificate` / `VerifyAKCertificate` 可用部署 CA 为 quote AK 签 X.509 并验证链与公钥。
-- **不是远程证明**：仍没有注册库/吊销、远端 verifier 和参考值服务；平台身份信任仍需另行建立。
+- `AKRegistry` 提供本地注册/吊销/证书匹配校验，JSON 0600 持久化。
+- **不是远程证明**：registry 是本地权威，没有远端 verifier 和参考值分发；吊销不传播到其它部署。
 
 ## 11.4 应用密钥 TPM 化（2026-12-07，I-3）
 
