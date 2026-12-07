@@ -42,3 +42,26 @@ func TestRealTPMPCRPolicyRejectsChange(t *testing.T) {
 		t.Fatal("unseal must fail after the bound PCR changes")
 	}
 }
+
+func TestRealTPMAttestQuote(t *testing.T) {
+	path := os.Getenv("ASSCOR_TPM_PATH")
+	if path == "" {
+		t.Skip("ASSCOR_TPM_PATH not set")
+	}
+	b, err := NewTPM(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	att, err := b.(interface {
+		Attest([]byte, []int) (*Attestation, error)
+	}).Attest([]byte("nonce-123"), []int{7})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(att.Quote) == 0 || len(att.Signature) == 0 || len(att.AKPublic) == 0 {
+		t.Fatalf("incomplete evidence: quote=%d sig=%d ak=%d", len(att.Quote), len(att.Signature), len(att.AKPublic))
+	}
+	if len(att.PCRs[7]) != 32 {
+		t.Fatalf("PCR 7 length = %d", len(att.PCRs[7]))
+	}
+}
