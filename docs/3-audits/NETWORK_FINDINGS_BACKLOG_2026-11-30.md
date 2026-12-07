@@ -12,9 +12,9 @@
 | N6 | demo token 明文 HTTP 传输 | P0 | **已修复** | 非 loopback master 无 TLS 拒绝启动；`require_tls`/`tls_cert/tls_key`，reporter HTTPS/CA；lab 仅 TLS 监听，HTTP 400 |
 | N7 | 任意 `node_id` 可抢注/覆盖，无身份绑定 | P0 | **已修复（强制 per-node）** | `node_secrets`/`node_secret` + `require_node_secrets`；lab 已配置 nk1–nk3，共享 token 无签名写入 403；`TestPerNodeSecretIdentity`、`TestRequireNodeSecrets` |
 | N8 | report 无签名/防重放 | P1 | **已修复** | 时间戳 + HMAC；新增 5 分钟签名重放缓存（4096 上限）；同签名第二次 403；`TestReportReplayRejected` |
-| N9 | `/federation/export` 全量、无响应上限 | P1 | **已修复** | 分页 + `json.Encoder` 流式 + 8MiB 硬上限；不再先 Marshal 整个响应 |
-| N10 | 5099 与 50051/50052 同进程，OOM 一起停 | P1 | **已修复（Linux fail-closed）** | child `GOMEMLIMIT=512MiB`、`oom_score_adj=1000`、cgroup v2 `memory.max=768M`/`pids.max=64`；cgroup 不可用时 child 不启动；未做真实 OOM 压测 |
-| N11 | 持 token 慢 body 可让 federation API 503；429 可匿名触发 | P2 | **部分修复（每 IP）** | 全局 64 + 每 IP 8；单 IP 不能占满全局，超出为 429；全局饱和仍可能 503 |
+| N9 | `/federation/export` 全量、无响应上限 | P1 | **已修复** | 分页 + 流式 8MiB 硬上限；`TestWriteJSONStreamClosesOverCap` 实测截断。ASC 拓扑 64×256 facts 最大 7,113,326 bytes，低于上限 |
+| N10 | 5099 与 50051/50052 同进程，OOM 一起停 | P1 | **已修复并压测** | cgroup `memory.max=768M`、`oom.group=0`。向该 cgroup 注入分配器 3/3 被 Killed，federation pid 与 5099/50051 保持 |
+| N11 | 持 token 慢 body 可让 federation API 503；429 可匿名触发 | P2 | **已修复** | 每 IP 8 + 每 token 16 + 全局 64；超额与全局饱和均为 429。10 源×8 慢连接后，另一 token 探测 3/3 仍 200；`TestPerTokenInFlightDoesNotStarveOtherToken` |
 | N12 | 节点视图无删除/TTL/重置 | P2 | **已修复** | `[federation] report_ttl_sec` + `DELETE /federation/nodes?node_id=`；`TestCollectorTTLAndDelete` |
 | N13 | 服务端证书 SAN 不含 192.168.30.50 | P3 | **已修复** | server.crt 重签加入 `IP:192.168.30.50`；3/3 `openssl s_client -verify_ip 192.168.30.50` = 0 |
 | N14 | 进程隔离 child 未收到 write_token | P0（已修） | **已修复** | `proc_protocol/proc_proxy/proc_child` 传递；R11 验证 403 |
@@ -29,8 +29,9 @@
 2. 再做身份与传输（N6–N8、N15），这是下一批；
 3. 最后做隔离与运维（N10、N12、N16）。
 
-## 当前残余（2026-12-03 复审）
+## 当前残余（2026-12-07 收口）
 
-- **N11（唯一未完全关闭）**：每 IP 最多 8 个在飞，实测 8 held + 4×429；全局 64 饱和时其他客户端仍可能 503。需要队列/租户配额才能进一步消除。
-- **N10（已 fail-closed）**：cgroup `memory.max=768M`、child 1000；未做真实 OOM 压测。
-- 其余 N1–N9、N12–N18 已按上表关闭。
+- 网络层 N1–N18 均已关闭。
+- N9：8MiB 截断由单测触发；ASC 拓扑可达上限 7.11MB，低于硬帽。
+- N10：cgroup 内分配器 3/3 被杀死，kernel 端口与 federation 子进程存活。
+- N11：同一 token 最多 16 个在飞；此前能打出 503 的多源攻击，修复后正常探测 3/3 为 200。
