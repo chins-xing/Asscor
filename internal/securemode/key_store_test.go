@@ -55,3 +55,29 @@ func TestLoadOrCreateTPMKeyMigratesLegacy(t *testing.T) {
 		t.Fatal("sealed key must reload")
 	}
 }
+
+func TestLoadOrCreateTPMStringKeyMigratesLegacy(t *testing.T) {
+	fake := &keyFakeTPM{}
+	old := keyTPMFactory
+	keyTPMFactory = func() (TPMBinder, error) { return fake, nil }
+	t.Cleanup(func() { keyTPMFactory = old })
+	dir := t.TempDir()
+	path := filepath.Join(dir, "hmac-key")
+	if err := os.WriteFile(path, []byte("legacy-hmac-key"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := LoadOrCreateTPMStringKey(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != "legacy-hmac-key" {
+		t.Fatalf("got %q", got)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatal("plaintext HMAC key must be removed")
+	}
+	again, err := LoadOrCreateTPMStringKey(path)
+	if err != nil || again != got {
+		t.Fatalf("reload = %q, %v", again, err)
+	}
+}

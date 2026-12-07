@@ -93,7 +93,7 @@ PASS TestRealTPMKernelBinding   (swtpm)
   - 只有旧明文密钥：读取、密封、删除明文（迁移）；
   - 都没有：生成 32 字节随机密钥并密封。
 - TPM 不可用/解密失败时**不生成新密钥**，签名保持禁用（fail-closed），避免静默换钥。
-- 命令 HMAC 密钥尚未接入，I-3 只完成评估签名密钥这一半。
+- 命令 HMAC 密钥同样接入：`LoadOrCreateTPMStringKey` / `SealTPMStringKey`，旧明文迁移，轮换后重新 seal。未设置 `ASSCOR_TPM_KEYS=1` 时仍保持原文件行为。
 
 ## 联邦上报
 
