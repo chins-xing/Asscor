@@ -14,6 +14,7 @@ import (
 
 	"github.com/chins-xing/asscor/internal/logger"
 	"github.com/chins-xing/asscor/internal/model"
+	"github.com/chins-xing/asscor/internal/securemode"
 )
 
 type Signer struct {
@@ -62,6 +63,18 @@ func GetSigner() *Signer {
 func (s *Signer) loadOrCreateKey() {
 	dir := currentKeyDir()
 	keyPath := filepath.Join(dir, "ASSCOR-assessment-key")
+	if os.Getenv("ASSCOR_TPM_KEYS") == "1" {
+		key, err := securemode.LoadOrCreateTPMKey(keyPath, 32)
+		if err != nil {
+			logger.WithComponent("integrity").Error("TPM-sealed assessment key unavailable; signing disabled", "error", err)
+			return
+		}
+		s.mu.Lock()
+		s.key = key
+		s.mu.Unlock()
+		logger.WithComponent("integrity").Info("assessment result signing enabled (TPM-sealed key)", "key_dir", dir)
+		return
+	}
 	if data, err := os.ReadFile(keyPath); err == nil && len(data) >= 32 {
 		s.mu.Lock()
 		s.key = data

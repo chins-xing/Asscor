@@ -96,7 +96,7 @@ ASSCOR 尚未实现。
 | 存储根 | SRK | SRK（owner） | 基本一致 |
 | 密封策略 | PCR policy + signed policy | PCR policy | 无签名策略 |
 | PCR 选择 | 7/11/14 | 默认 7/11/14 | 已对齐 |
-| 应用密钥 | TPM 生成/密封 | 明文文件 | I-3 未修 |
+| 应用密钥 | TPM 生成/密封 | 评估签名密钥可 TPM 密封；HMAC 仍明文 | I-3 部分 |
 | 更新 | 签名策略/重新 enroll | rebind/re-bootstrap | 无平滑更新 |
 | 事件日志 | UEFI/IMA log | 无 | 无法解释 PCR 变化 |
 | 恢复 | 显式恢复流程 | 显式 rebind | 有，但无策略 |
