@@ -423,9 +423,9 @@ agent 侧不再只密封临时密码：
 
 ## 11.5 TPM quote evidence（2026-12-07）
 
-- `tpmBinder.Attest(nonce, pcrs)` 在 SRK 下创建临时 AK，对 nonce + PCR 生成 quote，返回 `quote/signature/ak_public/pcrs`。
+- `tpmBinder.Attest(nonce, pcrs)` 使用持久 AK（`ASSCOR_TPM_AK_PATH`，默认 `/var/lib/asscor/securemode-ak.tpm`），对 nonce + PCR 生成 quote，返回 `quote/signature/ak_public/pcrs`。
 - 已用 swtpm 验证 `TestRealTPMAttestQuote`。
-- **不是远程证明**：AK 是临时的、没有 AK 证书/持久身份，项目内也没有 verifier 和参考值库。该接口只产出 evidence，验证方必须另行建立信任。
+- **不是远程证明**：AK 虽已持久化，但没有 AK 证书/注册，项目内也没有 verifier 和参考值库。该接口只产出 evidence，验证方必须另行建立信任。
 
 ## 11.4 应用密钥 TPM 化（2026-12-07，I-3）
 

@@ -5,6 +5,7 @@ package securemode
 import (
 	"crypto/sha256"
 	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/google/go-tpm/legacy/tpm2"
@@ -48,6 +49,8 @@ func TestRealTPMAttestQuote(t *testing.T) {
 	if path == "" {
 		t.Skip("ASSCOR_TPM_PATH not set")
 	}
+	akPath := filepath.Join(t.TempDir(), "ak.tpm")
+	t.Setenv("ASSCOR_TPM_AK_PATH", akPath)
 	b, err := NewTPM(path)
 	if err != nil {
 		t.Fatal(err)
@@ -63,5 +66,17 @@ func TestRealTPMAttestQuote(t *testing.T) {
 	}
 	if len(att.PCRs[7]) != 32 {
 		t.Fatalf("PCR 7 length = %d", len(att.PCRs[7]))
+	}
+	att2, err := b.(interface {
+		Attest([]byte, []int) (*Attestation, error)
+	}).Attest([]byte("nonce-456"), []int{7})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(att.AKPublic) != string(att2.AKPublic) {
+		t.Fatal("persistent AK public key changed between quotes")
+	}
+	if _, err := os.Stat(akPath); err != nil {
+		t.Fatalf("AK blob missing: %v", err)
 	}
 }

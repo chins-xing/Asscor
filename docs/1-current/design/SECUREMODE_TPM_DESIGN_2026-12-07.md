@@ -92,7 +92,7 @@ ASSCOR 尚未实现。
 | 层 | 成熟设计 | ASSCOR 当前 | 差距 |
 |---|---|---|---|
 | 平台身份 | EK + 证书 | 无 EK 证书校验 | 无平台身份证明 |
-| 证明身份 | AK + quote | 可生成一次性 AK quote evidence | 无持久 AK/证书/verifier |
+| 证明身份 | AK + quote | 持久 AK + quote evidence | 无 AK 证书/注册/verifier/参考值 |
 | 存储根 | SRK | SRK（owner） | 基本一致 |
 | 密封策略 | PCR policy + signed policy | PCR policy | 无签名策略 |
 | PCR 选择 | 7/11/14 | 默认 7/11/14 | 已对齐 |
@@ -105,7 +105,7 @@ ASSCOR 尚未实现。
 
 1. **P0：应用密钥 TPM 化**（I-3）。先做评估签名密钥和命令 HMAC 密钥的 sealed blob，保留旧文件迁移路径。
 2. **P1：签名 PCR 策略**。引入策略公钥/签名文件，更新固件/内核后不重新 enroll；这是可用性与安全的平衡点。
-3. **P1：AK + quote + nonce**。已做本地 quote evidence（`Attest`）；仍需持久 AK、AK 证书、verifier 与参考值，未完成前不要宣称远程证明。
+3. **P1：AK + quote + nonce**。已做持久 AK 和本地 quote evidence；仍需 AK 证书/注册、verifier 与参考值，未完成前不要宣称远程证明。
 4. **P2：event log**。记录 PCR 扩展事件，至少能解释启动链变化。
 5. **P2：EK 证书校验**。用于平台身份绑定，不是密封的前置条件。
 
