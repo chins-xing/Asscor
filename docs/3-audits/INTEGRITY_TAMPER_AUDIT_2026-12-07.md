@@ -101,6 +101,10 @@ kernel 完整性失败会 `MarkAgentsHalted()`，心跳响应带 `secure_mode_ha
 - “联邦 report 仍可无签名重放”：在配置了 write/node secret 之后不成立。空 secret 的 legacy 模式仍跳过签名，那是未配置，不是验签被绕过。
 - “加密配置可以被静默改回明文”：不成立。run 模式明文与 `.enc` 并存会 fail-closed。持有管理口令的退出是显式操作。
 
+## 2026-12-07 更新
+
+I-5 已补 PCR 绑定：默认 PCR 7，`ASSCOR_TPM_PCRS` 可配；PCR 变化后 unseal 失败。远程证明（AK quote）仍未做，故仍是部分修复。
+
 ## 优先级（只排序，不修）
 
 | 优先级 | 项 | 原因 |

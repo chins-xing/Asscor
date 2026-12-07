@@ -1,0 +1,44 @@
+//go:build linux
+
+package securemode
+
+import (
+	"crypto/sha256"
+	"os"
+	"testing"
+
+	"github.com/google/go-tpm/legacy/tpm2"
+	"github.com/google/go-tpm/tpmutil"
+)
+
+// TestRealTPMPCRPolicyRejectsChange seals under PCR 23, extends PCR 23, and
+// requires Unseal to fail. Run with ASSCOR_TPM_PCRS=23.
+func TestRealTPMPCRPolicyRejectsChange(t *testing.T) {
+	path := os.Getenv("ASSCOR_TPM_PATH")
+	if path == "" || os.Getenv("ASSCOR_TPM_PCRS") != "23" {
+		t.Skip("requires ASSCOR_TPM_PATH and ASSCOR_TPM_PCRS=23")
+	}
+	b, err := NewTPM(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	blob, err := b.Seal([]byte("pcr-bound"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Unseal(blob); err != nil {
+		t.Fatalf("baseline unseal failed: %v", err)
+	}
+	rwc, err := tpm2.OpenTPM(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rwc.Close()
+	sum := sha256.Sum256([]byte("tampered-boot"))
+	if err := tpm2.PCRExtend(rwc, tpmutil.Handle(23), tpm2.AlgSHA256, sum[:], ""); err != nil {
+		t.Fatalf("extend PCR 23: %v", err)
+	}
+	if _, err := b.Unseal(blob); err == nil {
+		t.Fatal("unseal must fail after the bound PCR changes")
+	}
+}

@@ -6,6 +6,8 @@ import (
 	"encoding/binary"
 	"fmt"
 	"os"
+	"strconv"
+	"strings"
 
 	"github.com/google/go-tpm/legacy/tpm2"
 	"github.com/google/go-tpm/tpmutil"
@@ -19,6 +21,30 @@ type TPMBinder interface {
 
 type tpmBinder struct {
 	path string
+	pcrs []int
+}
+
+var sealMagic = []byte("ASSCORP1")
+
+// parsePCRs reads ASSCOR_TPM_PCRS. Empty/default = PCR 7 (Secure Boot
+// policy); "off"/"none" disables PCR binding; otherwise a comma list.
+func parsePCRs() []int {
+	v := strings.TrimSpace(os.Getenv("ASSCOR_TPM_PCRS"))
+	switch strings.ToLower(v) {
+	case "off", "none", "0":
+		return nil
+	case "":
+		return []int{7}
+	}
+	var out []int
+	for _, p := range strings.Split(v, ",") {
+		n, err := strconv.Atoi(strings.TrimSpace(p))
+		if err != nil || n < 0 || n > 23 {
+			continue
+		}
+		out = append(out, n)
+	}
+	return out
 }
 
 // NewTPM opens an explicit TPM device or Unix socket (e.g. swtpm).
@@ -31,7 +57,7 @@ func NewTPM(path string) (TPMBinder, error) {
 		return nil, fmt.Errorf("open TPM %q: %w", path, err)
 	}
 	_ = rwc.Close()
-	return &tpmBinder{path: path}, nil
+	return &tpmBinder{path: path, pcrs: parsePCRs()}, nil
 }
 
 // NewPlatformTPM opens the first available TPM resource manager/device.
@@ -49,7 +75,7 @@ func NewPlatformTPM() (TPMBinder, error) {
 			continue
 		}
 		_ = rwc.Close()
-		return &tpmBinder{path: path}, nil
+		return &tpmBinder{path: path, pcrs: parsePCRs()}, nil
 	}
 	return nil, fmt.Errorf("no TPM device (/dev/tpmrm0 or /dev/tpm0)")
 }
@@ -76,6 +102,56 @@ func (b *tpmBinder) Seal(data []byte) ([]byte, error) {
 		return nil, fmt.Errorf("create primary: %w", err)
 	}
 	defer tpm2.FlushContext(rwc, primary)
+
+	if len(b.pcrs) == 0 {
+		return b.sealLegacy(rwc, primary, data)
+	}
+	sel := tpm2.PCRSelection{Hash: tpm2.AlgSHA256, PCRs: b.pcrs}
+	session, _, err := tpm2.StartAuthSession(rwc, tpm2.HandleNull, tpm2.HandleNull, make([]byte, 32), nil, tpm2.SessionPolicy, tpm2.AlgNull, tpm2.AlgSHA256)
+	if err != nil {
+		return nil, fmt.Errorf("start policy session: %w", err)
+	}
+	defer tpm2.FlushContext(rwc, session)
+	if err := tpm2.PolicyPCR(rwc, session, nil, sel); err != nil {
+		return nil, fmt.Errorf("policy PCR: %w", err)
+	}
+	digest, err := tpm2.PolicyGetDigest(rwc, session)
+	if err != nil {
+		return nil, fmt.Errorf("policy digest: %w", err)
+	}
+	tmpl := tpm2.Public{
+		Type:       tpm2.AlgKeyedHash,
+		NameAlg:    tpm2.AlgSHA256,
+		Attributes: tpm2.FlagFixedTPM | tpm2.FlagFixedParent | tpm2.FlagAdminWithPolicy,
+		AuthPolicy: digest,
+	}
+	priv, pub, _, _, _, err := tpm2.CreateKeyWithSensitive(rwc, primary, tpm2.PCRSelection{}, "", "", tmpl, data)
+	if err != nil {
+		return nil, fmt.Errorf("seal: %w", err)
+	}
+	out := make([]byte, 0, 8+2+len(b.pcrs)+8+len(priv)+len(pub))
+	out = append(out, sealMagic...)
+	var u16 [2]byte
+	binary.BigEndian.PutUint16(u16[:], uint16(len(b.pcrs)))
+	out = append(out, u16[:]...)
+	for _, p := range b.pcrs {
+		out = append(out, byte(p))
+	}
+	var u32 [4]byte
+	binary.BigEndian.PutUint32(u32[:], uint32(len(priv)))
+	out = append(out, u32[:]...)
+	binary.BigEndian.PutUint32(u32[:], uint32(len(pub)))
+	out = append(out, u32[:]...)
+	out = append(out, priv...)
+	out = append(out, pub...)
+	return out, nil
+}
+
+func (b *tpmBinder) sealLegacy(rwc interface {
+	Read([]byte) (int, error)
+	Write([]byte) (int, error)
+	Close() error
+}, primary tpmutil.Handle, data []byte) ([]byte, error) {
 	sealedTemplate := tpm2.Public{
 		Type:       tpm2.AlgKeyedHash,
 		NameAlg:    tpm2.AlgSHA256,
@@ -93,17 +169,11 @@ func (b *tpmBinder) Seal(data []byte) ([]byte, error) {
 	return out, nil
 }
 
+func digestSet(sel []int) tpm2.PCRSelection {
+	return tpm2.PCRSelection{Hash: tpm2.AlgSHA256, PCRs: sel}
+}
+
 func (b *tpmBinder) Unseal(blob []byte) ([]byte, error) {
-	if len(blob) < 8 {
-		return nil, fmt.Errorf("sealed blob too short")
-	}
-	plen := int(binary.BigEndian.Uint32(blob[0:4]))
-	qlen := int(binary.BigEndian.Uint32(blob[4:8]))
-	if plen < 0 || qlen < 0 || 8+plen+qlen != len(blob) {
-		return nil, fmt.Errorf("sealed blob malformed")
-	}
-	priv := blob[8 : 8+plen]
-	pub := blob[8+plen:]
 	rwc, err := tpm2.OpenTPM(b.path)
 	if err != nil {
 		return nil, fmt.Errorf("open TPM: %w", err)
@@ -114,7 +184,60 @@ func (b *tpmBinder) Unseal(blob []byte) ([]byte, error) {
 		return nil, fmt.Errorf("create primary: %w", err)
 	}
 	defer tpm2.FlushContext(rwc, primary)
-	item, _, err := tpm2.Load(rwc, primary, "", pub, priv)
+
+	if len(blob) >= len(sealMagic) && string(blob[:len(sealMagic)]) == string(sealMagic) {
+		p := blob[len(sealMagic):]
+		if len(p) < 2 {
+			return nil, fmt.Errorf("sealed blob malformed")
+		}
+		n := int(binary.BigEndian.Uint16(p))
+		p = p[2:]
+		if len(p) < n+8 {
+			return nil, fmt.Errorf("sealed blob malformed")
+		}
+		pcrs := make([]int, n)
+		for i := 0; i < n; i++ {
+			pcrs[i] = int(p[i])
+		}
+		p = p[n:]
+		plen := int(binary.BigEndian.Uint32(p))
+		qlen := int(binary.BigEndian.Uint32(p[4:]))
+		p = p[8:]
+		if plen < 0 || qlen < 0 || plen+qlen != len(p) {
+			return nil, fmt.Errorf("sealed blob malformed")
+		}
+		item, _, err := tpm2.Load(rwc, primary, "", p[plen:], p[:plen])
+		if err != nil {
+			return nil, fmt.Errorf("load sealed object: %w", err)
+		}
+		defer func(h tpmutil.Handle) { _ = tpm2.FlushContext(rwc, h) }(item)
+		if len(pcrs) == 0 {
+			return tpm2.Unseal(rwc, item, "")
+		}
+		session, _, err := tpm2.StartAuthSession(rwc, tpm2.HandleNull, tpm2.HandleNull, make([]byte, 32), nil, tpm2.SessionPolicy, tpm2.AlgNull, tpm2.AlgSHA256)
+		if err != nil {
+			return nil, fmt.Errorf("start policy session: %w", err)
+		}
+		defer tpm2.FlushContext(rwc, session)
+		if err := tpm2.PolicyPCR(rwc, session, nil, digestSet(pcrs)); err != nil {
+			return nil, fmt.Errorf("policy PCR: %w", err)
+		}
+		out, err := tpm2.UnsealWithSession(rwc, session, item, "")
+		if err != nil {
+			return nil, fmt.Errorf("unseal (PCR policy): %w", err)
+		}
+		return out, nil
+	}
+
+	if len(blob) < 8 {
+		return nil, fmt.Errorf("sealed blob too short")
+	}
+	plen := int(binary.BigEndian.Uint32(blob[0:4]))
+	qlen := int(binary.BigEndian.Uint32(blob[4:8]))
+	if plen < 0 || qlen < 0 || 8+plen+qlen != len(blob) {
+		return nil, fmt.Errorf("sealed blob malformed")
+	}
+	item, _, err := tpm2.Load(rwc, primary, "", blob[8+plen:], blob[8:8+plen])
 	if err != nil {
 		return nil, fmt.Errorf("load sealed object: %w", err)
 	}

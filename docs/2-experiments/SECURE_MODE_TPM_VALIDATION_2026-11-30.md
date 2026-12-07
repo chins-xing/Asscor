@@ -74,6 +74,18 @@ PASS TestKernelIntegrityGuardFiresOnMismatch
 PASS TestRealTPMKernelBinding   (swtpm)
 ```
 
+## PCR 绑定（2026-12-07）
+
+- `tpm_linux.go` 现在默认把密封对象绑定到 **PCR 7**（Secure Boot policy），通过 `ASSCOR_TPM_PCRS` 覆盖：
+  - 默认：`7`
+  - 自定义：`0,7` 等逗号列表
+  - 关闭：`off` / `none` / `0`
+- 密封使用 TPM policy session（`PolicyPCR` + `PolicyGetDigest`），对象属性含 `FlagAdminWithPolicy`；旧的无 PCR blob 仍按 legacy 格式 unseal。
+- 实测（swtpm）：
+  - `ASSCOR_TPM_PCRS=7`：`TestRealTPMSealUnseal`、`TestRealTPMKernelBinding` PASS；
+  - `ASSCOR_TPM_PCRS=23`：`TestRealTPMPCRPolicyRejectsChange` 先 seal，再 extend PCR 23，unseal 被拒绝（PASS）。
+- 这不是远程证明：PCR 证明的是本机启动度量与密封时一致，仍没有 AK quote/verifier。
+
 ## 联邦上报
 
 `NodeReport` 增加 `kernel_hash` 与 `integrity_error`，节点上报主 kernel 可见。
