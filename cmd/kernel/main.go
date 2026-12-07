@@ -11,7 +11,6 @@ import (
 	"os/signal"
 	"path/filepath"
 	"syscall"
-	"time"
 
 	"github.com/chins-xing/asscor/internal/adapter"
 	"github.com/chins-xing/asscor/internal/checks"
@@ -304,7 +303,6 @@ func main() {
 		log.Error("secure mode init failed (fail-closed)", "error", err)
 		os.Exit(1)
 	}
-	secureFatal := make(chan error, 1)
 	if secureCtrl != nil {
 		// Bind early so plugins (heartbeat secret reporting, later task) can
 		// resolve the controller during their own Init/Start.
@@ -314,18 +312,6 @@ func main() {
 		// the missing plaintext config.ini. Set BEFORE plugin Init so the
 		// watcher records the correct watched file's mtime.
 		wireSecureModeConfigLoader(configWatcher, secureCtrl, resolvedConfigPath)
-		secureCtrl.OnIntegrityFailure = func(err error) {
-			select {
-			case secureFatal <- err:
-			default:
-			}
-		}
-		if secureCtrl.Mode == securemode.ModeRun {
-			if err := secureCtrl.StartKernelIntegrityGuard(5*time.Second, secureCtrl.OnIntegrityFailure); err != nil {
-				log.Error("secure mode kernel integrity guard failed", "error", err)
-				os.Exit(1)
-			}
-		}
 	}
 
 	// Module-composition consistency (coupling audit 2026-09-03, F3): modules
@@ -525,17 +511,11 @@ func main() {
 	// which performs the full reload chain (SetConfigObj + assessor.ReloadConfig +
 	// config.reloaded event). Do NOT handle SIGHUP here to avoid a redundant,
 	// incomplete reload that races with the config watcher.
-	fatalStop := false
 loop:
 	for {
 		select {
 		case sig := <-sigCh:
 			log.Info("shutting down", "signal", sig.String())
-			signal.Stop(sigCh)
-			break loop
-		case err := <-secureFatal:
-			log.Error("secure mode kernel integrity failure — stopping kernel and all agents", "error", err)
-			fatalStop = true
 			signal.Stop(sigCh)
 			break loop
 		case <-cliDone:
@@ -549,9 +529,6 @@ loop:
 	}
 	k.Shutdown()
 	log.Info("kernel stopped")
-	if fatalStop {
-		os.Exit(1)
-	}
 }
 
 func daemonize(pidFilePath string) error {

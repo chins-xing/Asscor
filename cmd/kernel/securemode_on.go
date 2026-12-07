@@ -17,12 +17,6 @@ import (
 // initSecureMode assembles the kernel-side secure-mode controller. The
 // config.ini path comes from the kernel's resolved -config flag; the
 // bootstrap section stays plaintext for connectivity essentials.
-// enableSecureModeTPM is injectable for tests; production keeps the real
-// fail-closed TPM discovery.
-var enableSecureModeTPM = func(ctrl *securemode.Controller) error {
-	return ctrl.EnableTPM()
-}
-
 func initSecureMode(k kernel.KernelContext, dataDir, configPath string) (*securemode.Controller, error) {
 	if dataDir == "" {
 		dataDir = "/var/lib/asscor"
@@ -33,10 +27,6 @@ func initSecureMode(k kernel.KernelContext, dataDir, configPath string) (*secure
 		BootstrapHeader: "[bootstrap]",
 	}
 	ctrl := securemode.NewController(dataDir, []*securemode.Vault{vault})
-	// Secure Mode is TPM-bound: fail closed when the platform has no TPM.
-	if err := enableSecureModeTPM(ctrl); err != nil {
-		return nil, fmt.Errorf("secure mode TPM binding: %w", err)
-	}
 	if err := ctrl.Startup(); err != nil {
 		return nil, fmt.Errorf("secure mode startup: %w", err)
 	}

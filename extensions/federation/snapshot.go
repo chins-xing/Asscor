@@ -1,7 +1,6 @@
 package federation
 
 import (
-	"github.com/chins-xing/asscor/internal/securemode"
 	"time"
 
 	"github.com/chins-xing/asscor/internal/kernel"
@@ -24,17 +23,6 @@ func BuildNodeReport(kc kernel.KernelContext, cfg Config) NodeReport {
 		ConfigHash: ConfigHash(params),
 		Params:     params,
 		ReportedAt: time.Now().UTC(),
-	}
-
-	if kc != nil {
-		if ctrlVal, ok := kc.Container().ResolveNamed("securemode"); ok {
-			if ctrl, ok := ctrlVal.(*securemode.Controller); ok && ctrl != nil {
-				report.KernelHash = ctrl.KernelBindingHash()
-				if err := ctrl.VerifyKernelBinding(); err != nil {
-					report.IntegrityError = err.Error()
-				}
-			}
-		}
 	}
 
 	nodes := topology.ListNodes()

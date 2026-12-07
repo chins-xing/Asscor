@@ -43,8 +43,6 @@ type NodeReport struct {
 	Truncated       bool      `json:"truncated,omitempty"`
 	DroppedHosts    int       `json:"dropped_hosts,omitempty"`
 	DroppedPolicies int       `json:"dropped_policies,omitempty"`
-	KernelHash      string    `json:"kernel_hash,omitempty"`
-	IntegrityError  string    `json:"integrity_error,omitempty"`
 	ReportedAt      time.Time `json:"reported_at"`
 	// ReceivedAt is stamped by the master collector; it is zero on the node
 	// side and after JSON round-trips through /federation/nodes it is the

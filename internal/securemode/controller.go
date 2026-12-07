@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"sync"
-	"time"
 )
 
 // armSecretProtection disables core dumps / /proc/pid/mem while a run-mode
@@ -38,15 +37,6 @@ type Controller struct {
 	Guard    *MemoryGuard
 	Mode     Mode
 	Secrets  *SecretRegistry
-	// TPM binding (optional unless TPMRequired). When enabled, the run-mode
-	// password is sealed to the platform TPM and every transition verifies it.
-	TPM         TPMBinder
-	TPMRequired bool
-	// Kernel binary integrity binding (TPM-sealed hash).
-	kernelHash         string
-	monitorStop        chan struct{}
-	OnIntegrityFailure func(error)
-	IntegrityInterval  time.Duration
 	// runPassword is the kernel run-mode password retained in memory while in
 	// run mode, used to re-encrypt the persisted registry after every
 	// registration/rotation without operator input (spec §10.1). Set by
@@ -105,27 +95,6 @@ func (c *Controller) EnterRun(password string) error {
 	if c.Mode == ModeRun {
 		return nil // idempotent
 	}
-	if err := c.requireTPM(); err != nil {
-		return fmt.Errorf("enter run: %w", err)
-	}
-	if c.TPM != nil {
-		if _, statErr := os.Stat(KernelBindingFile(c.DataDir)); statErr != nil {
-			if err := c.bindKernelLocked(); err != nil {
-				return fmt.Errorf("enter run: bind kernel: %w", err)
-			}
-		} else if err := c.verifyKernelLocked(); err != nil {
-			// A changed binary requires the admin password to re-bind.
-			if !c.Password.Verify(password) {
-				return fmt.Errorf("enter run: %w (admin password required to rebind)", err)
-			}
-			if err := c.bindKernelLocked(); err != nil {
-				return fmt.Errorf("enter run: rebind kernel: %w", err)
-			}
-		}
-		if err := c.sealTPMLocked(password); err != nil {
-			return fmt.Errorf("enter run: %w", err)
-		}
-	}
 	for _, v := range c.Vaults {
 		if err := v.EncryptFile(password); err != nil {
 			return fmt.Errorf("enter run: %w", err)
@@ -181,9 +150,6 @@ func (c *Controller) ExitRun(password string) error {
 	if c.Guard != nil && !c.Guard.IntegrityOK() {
 		return errors.New("exit run: in-memory config integrity check failed — suspected tampering")
 	}
-	if err := c.verifyTPMLocked(password); err != nil {
-		return fmt.Errorf("exit run: %w", err)
-	}
 	// Drop the retained password and the persisted registry BEFORE any state
 	// change: in default mode no agent should be in run mode (spec §10.1), so
 	// the encrypted registry file is removed. If removal fails, nothing has
@@ -205,8 +171,6 @@ func (c *Controller) ExitRun(password string) error {
 		return err
 	}
 	c.Mode = ModeDefault
-	c.stopKernelGuardLocked()
-	c.clearTPMLocked()
 	c.releaseGuard()
 	// RC-H2: no run-mode password is retained anymore — restore coredumps.
 	disarmSecretProtection()
@@ -231,9 +195,6 @@ func (c *Controller) SetPassword(oldPassword, newPassword string) error {
 	}
 	if !c.Password.Verify(oldPassword) {
 		return errors.New("set password: incorrect current password")
-	}
-	if err := c.verifyTPMLocked(oldPassword); err != nil {
-		return fmt.Errorf("set password: %w", err)
 	}
 	// Phase 1 — preflight: the old password must decrypt every vault before
 	// any state changes, so a partial/bad rotation can never be started.
@@ -266,11 +227,6 @@ func (c *Controller) SetPassword(oldPassword, newPassword string) error {
 		c.runPassword = oldPassword
 		rollbackErr := c.rollbackSetPassword(oldPassword, newPassword)
 		return fmt.Errorf("set password: persist registry: %w (rollback: %v)", err, rollbackErr)
-	}
-	if err := c.sealTPMLocked(newPassword); err != nil {
-		rollbackErr := c.rollbackSetPassword(oldPassword, newPassword)
-		_ = c.sealTPMLocked(oldPassword)
-		return fmt.Errorf("set password: TPM reseal: %w (rollback: %v)", err, rollbackErr)
 	}
 	return nil
 }
@@ -361,14 +317,6 @@ func (c *Controller) Startup() error {
 			}
 		}
 	}
-	if c.TPMRequired && mode == ModeRun {
-		if _, err := os.Stat(TPMSealedFile(c.DataDir)); err != nil {
-			return fmt.Errorf("startup: run mode requires a sealed TPM binding: %w", err)
-		}
-		if err := c.verifyKernelLocked(); err != nil {
-			return fmt.Errorf("startup: kernel integrity check failed: %w", err)
-		}
-	}
 	c.Mode = mode
 	return nil
 }
@@ -391,9 +339,6 @@ func (c *Controller) Unlock(password string) error {
 	if !c.Password.Verify(password) {
 		return errors.New("unlock: incorrect password")
 	}
-	if err := c.verifyTPMLocked(password); err != nil {
-		return fmt.Errorf("unlock: %w", err)
-	}
 	if len(c.Vaults) == 0 {
 		return errors.New("unlock: no vault configured")
 	}
@@ -409,6 +354,5 @@ func (c *Controller) Unlock(password string) error {
 	c.runPassword = password
 	// RC-H2: password retained again after a kernel restart in run mode.
 	armSecretProtection()
-	c.startKernelGuardLocked()
 	return nil
 }

@@ -14,15 +14,6 @@ import (
 	"github.com/chins-xing/asscor/internal/securemode"
 )
 
-func init() {
-	// Unit tests have no TPM; production initSecureMode uses the real
-	// fail-closed discovery.
-	enableSecureModeTPM = func(ctrl *securemode.Controller) error {
-		ctrl.TPMRequired = false
-		return nil
-	}
-}
-
 // writeTestConfig creates a realistic config with a [bootstrap] section so
 // the vault layout matches the kernel's config.ini.
 func writeTestConfig(t *testing.T, dataDir, configPath string) {
@@ -226,19 +217,5 @@ func TestSecureModeConfigReloaderRejectsEmpty(t *testing.T) {
 	}
 	if got := k.GetConfigObj(); got.Threshold != 80 {
 		t.Errorf("kernel config must stay unchanged after a rejected apply, got threshold %v", got.Threshold)
-	}
-}
-
-func TestInitSecureModeTPMFailureFailsClosed(t *testing.T) {
-	old := enableSecureModeTPM
-	defer func() { enableSecureModeTPM = old }()
-	enableSecureModeTPM = func(ctrl *securemode.Controller) error {
-		return errors.New("no TPM")
-	}
-	dir := t.TempDir()
-	configPath := filepath.Join(dir, "config.ini")
-	writeTestConfig(t, dir, configPath)
-	if _, err := initSecureMode(nil, dir, configPath); err == nil || !strings.Contains(err.Error(), "TPM") {
-		t.Fatalf("initSecureMode must fail closed without TPM, got %v", err)
 	}
 }

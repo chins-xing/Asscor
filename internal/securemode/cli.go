@@ -67,8 +67,6 @@ func (m *ModeCLI) HandleMode(sub string, args []string, params map[string]string
 		return m.exit(params)
 	case "unlock":
 		return m.unlock(params)
-	case "rebind":
-		return m.rebind(params)
 	case "set-password":
 		return m.setPassword(params)
 	case "agent":
@@ -149,19 +147,6 @@ func (m *ModeCLI) unlock(params map[string]string) (string, error) {
 		}
 	}
 	return "Unlocked — run-mode config loaded into memory.\n", nil
-}
-
-// rebind re-seals the current kernel binary hash after verifying the admin
-// (run-mode) password. Used after an intentional binary upgrade.
-func (m *ModeCLI) rebind(params map[string]string) (string, error) {
-	pw := params["password"]
-	if pw == "" {
-		return "", fmt.Errorf("mode rebind: --password is required")
-	}
-	if err := m.Ctrl.RebindKernel(pw); err != nil {
-		return "", err
-	}
-	return "Kernel binary binding refreshed.\n", nil
 }
 
 func (m *ModeCLI) setPassword(params map[string]string) (string, error) {

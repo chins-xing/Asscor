@@ -131,7 +131,6 @@ docs/
 | [CONFIDENCE_SENSITIVITY_2026-10-22.md](2-experiments/CONFIDENCE_SENSITIVITY_2026-10-22.md) | 方向① 先验敏感性（非标定） |
 | [clab-lab/](2-experiments/clab-lab/) | 实验脚手架数据（`data/*.jsonl`） |
 | [SRD_DYN_TOPOLOGY_VALIDATION_2026-11-28.md](2-experiments/SRD_DYN_TOPOLOGY_VALIDATION_2026-11-28.md) | SRD-DYN + LayeredGraph 本地/dl360 分层验证 |
-| [SECURE_MODE_TPM_VALIDATION_2026-11-30.md](2-experiments/SECURE_MODE_TPM_VALIDATION_2026-11-30.md) | Secure Mode TPM 强制绑定验证：seal/unseal、fail-closed、swtpm |
 | [ASSCOR_REDTEAM_2026-11-30.md](2-experiments/ASSCOR_REDTEAM_2026-11-30.md) | ASSCOR 十二轮红队演练：DoS、分数视图篡改、8 轮分级权限静默改分 |
 | [NETWORK_FINDINGS_BACKLOG_2026-11-30.md](3-audits/NETWORK_FINDINGS_BACKLOG_2026-11-30.md) | 网络层红队问题清单与修复状态 |
 | [NETWORK_REAUDIT_2026-12-03.md](3-audits/NETWORK_REAUDIT_2026-12-03.md) | 网络层 18 项×3 复审与微内核安全基准对比 |
