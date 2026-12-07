@@ -107,7 +107,8 @@ PASS TestRealTPMKernelBinding   (swtpm)
 - AK 持久化：`ASSCOR_TPM_AK_PATH`（默认 `/var/lib/asscor/securemode-ak.tpm`）；同一设备多次 quote 公钥相同，测试已验证。
 - 新增 `VerifyAttestation`：用返回的 AK 公钥验 RSA 签名，并校验 nonce、PCR 选择、PCR 摘要。错误 nonce 实测被拒绝。
 - 新增本地 verifier `AttestationPolicy`：固定 AK 公钥哈希 + 期望 PCR 值；`Verify` 先验签/nonce/PCR 摘要，再比对 pinned AK 与参考 PCR。策略可 `Save`/`Load`（0600），并支持 Ed25519 `SignPolicy`/`VerifyPolicySignature`（篡改参考值会失败）。
-- 边界：策略由管理员本地固定，仍没有 AK 证书/注册、远端 verifier 服务；只能称为“本地参考值验证”。
+- 新增 AK 证书签发/校验：`IssueAKCertificate` 用部署 CA 为 quote AK 签 X.509；`VerifyAKCertificate` 验证链并比对 AK 公钥。
+- 边界：证书签发只解决“AK 公钥被 CA 签过”，仍没有注册库、吊销、远端 verifier/参考值服务。
 
 ## 联邦上报
 
