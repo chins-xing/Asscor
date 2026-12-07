@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -20,8 +21,9 @@ type TPMBinder interface {
 }
 
 type tpmBinder struct {
-	path string
-	pcrs []int
+	path   string
+	pcrs   []int
+	akPath string
 }
 
 var sealMagic = []byte("ASSCORP1")
@@ -60,7 +62,14 @@ func NewTPM(path string) (TPMBinder, error) {
 		return nil, fmt.Errorf("open TPM %q: %w", path, err)
 	}
 	_ = rwc.Close()
-	return &tpmBinder{path: path, pcrs: parsePCRs()}, nil
+	return &tpmBinder{path: path, pcrs: parsePCRs(), akPath: akPath()}, nil
+}
+
+func akPath() string {
+	if p := os.Getenv("ASSCOR_TPM_AK_PATH"); p != "" {
+		return p
+	}
+	return "/var/lib/asscor/securemode-ak.tpm"
 }
 
 // NewPlatformTPM opens the first available TPM resource manager/device.
@@ -78,7 +87,7 @@ func NewPlatformTPM() (TPMBinder, error) {
 			continue
 		}
 		_ = rwc.Close()
-		return &tpmBinder{path: path, pcrs: parsePCRs()}, nil
+		return &tpmBinder{path: path, pcrs: parsePCRs(), akPath: akPath()}, nil
 	}
 	return nil, fmt.Errorf("no TPM device (/dev/tpmrm0 or /dev/tpm0)")
 }
@@ -282,9 +291,32 @@ func (b *tpmBinder) Attest(nonce []byte, pcrs []int) (*Attestation, error) {
 			Sign:    &tpm2.SigScheme{Alg: tpm2.AlgRSASSA, Hash: tpm2.AlgSHA256},
 		},
 	}
-	priv, pub, _, _, _, err := tpm2.CreateKey(rwc, primary, tpm2.PCRSelection{}, "", "asscor-ak", akTemplate)
-	if err != nil {
-		return nil, fmt.Errorf("create AK: %w", err)
+	var priv, pub []byte
+	if raw, rerr := os.ReadFile(b.akPath); rerr == nil && len(raw) >= 8 {
+		plen := int(binary.BigEndian.Uint32(raw[0:4]))
+		qlen := int(binary.BigEndian.Uint32(raw[4:8]))
+		if plen >= 0 && qlen >= 0 && 8+plen+qlen == len(raw) {
+			priv = raw[8 : 8+plen]
+			pub = raw[8+plen:]
+		}
+	}
+	if len(priv) == 0 {
+		var err error
+		priv, pub, _, _, _, err = tpm2.CreateKey(rwc, primary, tpm2.PCRSelection{}, "", "asscor-ak", akTemplate)
+		if err != nil {
+			return nil, fmt.Errorf("create AK: %w", err)
+		}
+		if b.akPath != "" {
+			out := make([]byte, 8+len(priv)+len(pub))
+			binary.BigEndian.PutUint32(out[0:4], uint32(len(priv)))
+			binary.BigEndian.PutUint32(out[4:8], uint32(len(pub)))
+			copy(out[8:], priv)
+			copy(out[8+len(priv):], pub)
+			_ = os.MkdirAll(filepath.Dir(b.akPath), 0o700)
+			if werr := os.WriteFile(b.akPath, out, 0o600); werr != nil {
+				return nil, fmt.Errorf("persist AK: %w", werr)
+			}
+		}
 	}
 	ak, _, err := tpm2.Load(rwc, primary, "", pub, priv)
 	if err != nil {

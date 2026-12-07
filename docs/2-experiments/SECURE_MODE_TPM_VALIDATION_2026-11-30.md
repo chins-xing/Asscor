@@ -103,8 +103,9 @@ PASS TestRealTPMKernelBinding   (swtpm)
   - `ak_public`（TPM2B_PUBLIC）
   - `pcrs`（PCR 值）
 - 实测（swtpm，PCR 7）：
-  - `TestRealTPMAttestQuote` PASS：quote/signature/AKPublic 非空，PCR 7 长度 32。
-- 边界：这只是 **evidence 生产者**；没有 AK 证书/持久身份、没有 verifier、没有参考值库，不能称为远程证明。AK 每次临时创建，verifier 无法做跨会话身份绑定。
+  - `TestRealTPMAttestQuote` PASS：quote/signature/AKPublic 非空，PCR 7 长度 32；两次 quote 的 AKPublic 相同，AK blob 落盘。
+- AK 持久化：`ASSCOR_TPM_AK_PATH`（默认 `/var/lib/asscor/securemode-ak.tpm`）；同一设备多次 quote 公钥相同，测试已验证。
+- 边界：这只是 **evidence 生产者**；AK 没有证书/注册，没有 verifier、参考值库，不能称为远程证明。
 
 ## 联邦上报
 
