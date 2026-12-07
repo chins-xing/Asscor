@@ -28,7 +28,7 @@
 | I-2 | 完整性 | **未修复** | 评估 HMAC 只覆盖总分/检查条数，不覆盖检查明细 | 同上 I-2 |
 | I-3 | 密钥 | **部分修复（需启用）** | `ASSCOR_TPM_KEYS=1` 时评估签名密钥与命令 HMAC 密钥均可 TPM 密封，旧明文自动迁移、轮换重新 seal；未启用仍用文件 | 同上 I-3；`key_store.go`、`commander.go` |
 | I-4 | 算法 | **未修复** | 算法常量校验失败只记日志；`verify_algo=false` 可关闭 | 同上 I-4 |
-| I-5 | TPM | **部分修复** | PCR 7/11/14 绑定；持久 AK + quote evidence；仍无 AK 证书/注册、verifier、参考值，不是远程证明 | 同上 I-5；`SECURE_MODE_TPM_VALIDATION_2026-11-30.md` PCR/quote 节 |
+| I-5 | TPM | **部分修复** | PCR 7/11/14 绑定；持久 AK + quote evidence + 本地验签（nonce/PCR/签名）；仍无 AK 证书/注册、参考值服务，不是平台身份远程证明 | 同上 I-5；`SECURE_MODE_TPM_VALIDATION_2026-11-30.md` PCR/quote 节 |
 | I-6 | Agent | **未修复** | `agent_hash` 上报后 kernel 不保存、不比对 | 同上 I-6 |
 | I-7 | 联邦 | **未修复** | 联邦 HMAC 证明发送者，不证明 `avg_ssam` 与 host facts 一致 | 同上 I-7 |
 | I-8 | 扩展 | **未修复** | `Source.Checksum` 为空时安装校验直接跳过 | 同上 I-8 |

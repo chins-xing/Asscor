@@ -103,9 +103,10 @@ PASS TestRealTPMKernelBinding   (swtpm)
   - `ak_public`（TPM2B_PUBLIC）
   - `pcrs`（PCR 值）
 - 实测（swtpm，PCR 7）：
-  - `TestRealTPMAttestQuote` PASS：quote/signature/AKPublic 非空，PCR 7 长度 32；两次 quote 的 AKPublic 相同，AK blob 落盘。
+  - `TestRealTPMAttestQuote` PASS：quote/signature/AKPublic 非空，PCR 7 长度 32；两次 quote 的 AKPublic 相同；`VerifyAttestation` 通过，错误 nonce 被拒绝。
 - AK 持久化：`ASSCOR_TPM_AK_PATH`（默认 `/var/lib/asscor/securemode-ak.tpm`）；同一设备多次 quote 公钥相同，测试已验证。
-- 边界：这只是 **evidence 生产者**；AK 没有证书/注册，没有 verifier、参考值库，不能称为远程证明。
+- 新增 `VerifyAttestation`：用返回的 AK 公钥验 RSA 签名，并校验 nonce、PCR 选择、PCR 摘要。错误 nonce 实测被拒绝。
+- 边界：AK 没有证书/注册，仍没有平台身份信任链、verifier、参考值库；只能称为“可本地验证的 quote evidence”。
 
 ## 联邦上报
 
