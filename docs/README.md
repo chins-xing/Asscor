@@ -135,6 +135,7 @@ docs/
 | [ASSCOR_REDTEAM_2026-11-30.md](2-experiments/ASSCOR_REDTEAM_2026-11-30.md) | ASSCOR 十二轮红队演练：DoS、分数视图篡改、8 轮分级权限静默改分 |
 | [NETWORK_FINDINGS_BACKLOG_2026-11-30.md](3-audits/NETWORK_FINDINGS_BACKLOG_2026-11-30.md) | 网络层红队问题清单与修复状态 |
 | [NETWORK_REAUDIT_2026-12-03.md](3-audits/NETWORK_REAUDIT_2026-12-03.md) | 网络层 18 项×3 复审与微内核安全基准对比 |
+| [INTEGRITY_TAMPER_AUDIT_2026-12-07.md](3-audits/INTEGRITY_TAMPER_AUDIT_2026-12-07.md) | 信息完整性与防篡改审计（只记录，不修复） |
 | [LOGCOLLECTOR_PROCESS_2026-11-27.md](2-experiments/LOGCOLLECTOR_PROCESS_2026-11-27.md) | A1 第二步：log collector 进程隔离试点 |
 | [T4_FEDERATION_PROCESS_2026-10-29.md](2-experiments/T4_FEDERATION_PROCESS_2026-10-29.md) | T4 联邦进程隔离（v0.4）运行与性能记录 |
 | [T4_FEDERATION_AUC_LARGE_2026-10-28.md](2-experiments/T4_FEDERATION_AUC_LARGE_2026-10-28.md) | T4 联邦 AUC 大规模（37 主机 × 3 轮：0.912 vs 0.545） |
