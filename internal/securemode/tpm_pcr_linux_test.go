@@ -85,4 +85,36 @@ func TestRealTPMAttestQuote(t *testing.T) {
 	if _, err := os.Stat(akPath); err != nil {
 		t.Fatalf("AK blob missing: %v", err)
 	}
+	pol, err := NewAttestationPolicy(att)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := pol.Verify(att, []byte("nonce-123")); err != nil {
+		t.Fatalf("policy verify: %v", err)
+	}
+	polPath := filepath.Join(t.TempDir(), "attestation-policy.json")
+	if err := pol.Save(polPath); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := LoadAttestationPolicy(polPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := loaded.Verify(att, []byte("nonce-123")); err != nil {
+		t.Fatalf("loaded policy verify: %v", err)
+	}
+	badHash := *loaded
+	badHash.AKPublicHash = "00"
+	if err := badHash.Verify(att, []byte("nonce-123")); err == nil {
+		t.Fatal("wrong pinned AK must fail")
+	}
+	badPCR := *loaded
+	badPCR.PCRs = map[int]string{}
+	for k, v := range loaded.PCRs {
+		badPCR.PCRs[k] = v
+	}
+	badPCR.PCRs[7] = "00"
+	if err := badPCR.Verify(att, []byte("nonce-123")); err == nil {
+		t.Fatal("wrong PCR reference must fail")
+	}
 }
