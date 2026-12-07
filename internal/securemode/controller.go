@@ -8,6 +8,21 @@ import (
 	"time"
 )
 
+// MarkAgentsHalted tells heartbeats to instruct agents to stop. Set when the
+// kernel integrity guard fires so a tampered kernel cannot keep driving agents.
+func (c *Controller) MarkAgentsHalted() {
+	c.Mu.Lock()
+	c.agentsHalted = true
+	c.Mu.Unlock()
+}
+
+// AgentsHalted reports whether agents should stop on the next heartbeat.
+func (c *Controller) AgentsHalted() bool {
+	c.Mu.RLock()
+	defer c.Mu.RUnlock()
+	return c.agentsHalted
+}
+
 // armSecretProtection disables core dumps / /proc/pid/mem while a run-mode
 // password is retained in this process (audit RC-H2). Best-effort hardening:
 // failure does not fail the mode transition (P1-3) — callers ignore the error
@@ -47,6 +62,7 @@ type Controller struct {
 	monitorStop        chan struct{}
 	OnIntegrityFailure func(error)
 	IntegrityInterval  time.Duration
+	agentsHalted       bool
 	// runPassword is the kernel run-mode password retained in memory while in
 	// run mode, used to re-encrypt the persisted registry after every
 	// registration/rotation without operator input (spec §10.1). Set by

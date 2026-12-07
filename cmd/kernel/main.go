@@ -315,6 +315,7 @@ func main() {
 		// watcher records the correct watched file's mtime.
 		wireSecureModeConfigLoader(configWatcher, secureCtrl, resolvedConfigPath)
 		secureCtrl.OnIntegrityFailure = func(err error) {
+			secureCtrl.MarkAgentsHalted()
 			select {
 			case secureFatal <- err:
 			default:

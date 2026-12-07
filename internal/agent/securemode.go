@@ -2,9 +2,11 @@ package agent
 
 import (
 	"crypto/subtle"
+	"encoding/json"
 	"fmt"
 	"os"
 	"strings"
+	"time"
 
 	apiv1 "github.com/chins-xing/asscor/api/v1"
 	"github.com/chins-xing/asscor/internal/config"
@@ -35,6 +37,11 @@ func (a *Agent) secureModeMaxNoUnlock() int {
 // default builds behave exactly as before.
 var newAgentTPM = securemode.NewPlatformTPM
 var requireAgentTPMBinding = true
+var currentAgentHash = securemode.CurrentKernelHash
+
+// agentHalt stops the process when the kernel integrity guard fires or the
+// local binary binding no longer matches. Tests replace it.
+var agentHalt = func() { os.Exit(1) }
 
 type secureState struct {
 	vault    *securemode.Vault
@@ -89,6 +96,9 @@ func (a *Agent) InitSecureMode(vault *securemode.Vault) error {
 		if requireAgentTPMBinding {
 			if _, err := os.Stat(agentTPMPath(vault)); err != nil {
 				return fmt.Errorf("secure mode: encrypted agent config has no TPM binding: %w", err)
+			}
+			if err := verifyAgentBinary(vault, tpm); err != nil {
+				return fmt.Errorf("secure mode: agent binary binding: %w", err)
 			}
 		}
 		a.secure = &secureState{vault: vault, tpm: tpm, locked: true}
@@ -217,6 +227,10 @@ func (a *Agent) secureMaybeBootstrap() error {
 	if err := a.sealAgentPassword(pw); err != nil {
 		return fmt.Errorf("secure mode: TPM seal: %w", err)
 	}
+	if err := a.sealAgentBinary(); err != nil {
+		a.clearAgentTPM()
+		return fmt.Errorf("secure mode: TPM seal agent binary: %w", err)
+	}
 	if err := a.secure.vault.EncryptFile(pw); err != nil {
 		a.clearAgentTPM()
 		return fmt.Errorf("secure mode: encrypt agent config: %w", err)
@@ -250,10 +264,13 @@ func (a *Agent) attachSecureModeReport(req *apiv1.HeartbeatRequest) {
 	if !a.cfg.TLSEnabled {
 		return
 	}
+	hash, herr := currentAgentHash()
 	if a.secure.locked {
-		// Run-mode restart: no password to report; ask the kernel for the
-		// registered one (delivered as SecureModeUnlock in the response).
-		req.SecureMode = &apiv1.SecureModeReport{Locked: true}
+		rep := &apiv1.SecureModeReport{Locked: true, AgentHash: hash}
+		if herr != nil {
+			rep.IntegrityError = herr.Error()
+		}
+		req.SecureMode = rep
 		return
 	}
 	if a.secure.password == "" || a.secure.reported {
@@ -263,7 +280,10 @@ func (a *Agent) attachSecureModeReport(req *apiv1.HeartbeatRequest) {
 		logger.WithComponent("agent").Warn("secure mode: not reporting the ephemeral password — TLS certificate verification is disabled (--tls-skip-verify); an unverified channel cannot carry the unlock secret")
 		return
 	}
-	req.SecureMode = &apiv1.SecureModeReport{Password: a.secure.password}
+	req.SecureMode = &apiv1.SecureModeReport{Password: a.secure.password, AgentHash: hash}
+	if herr != nil {
+		req.SecureMode.IntegrityError = herr.Error()
+	}
 }
 
 // executeSecureModeCommand handles kernel-issued secure-mode instructions. The
@@ -278,6 +298,21 @@ func (a *Agent) executeSecureModeCommand(cmd *apiv1.Command) {
 		return
 	}
 	switch cmd.Command {
+	case "securemode_halt":
+		logger.WithComponent("agent").Error("secure mode halt: kernel integrity failure")
+		agentHalt()
+		return
+	case "securemode_rebind":
+		pw := cmd.Params["password"]
+		if err := a.verifyAgentPassword(pw); err != nil {
+			logger.WithComponent("agent").Error("securemode rebind failed", "error", err)
+			return
+		}
+		if err := a.sealAgentBinary(); err != nil {
+			logger.WithComponent("agent").Error("securemode rebind failed", "error", err)
+			return
+		}
+		logger.WithComponent("agent").Info("agent binary binding refreshed")
 	case "securemode_enter":
 		// Kernel-requested entry into run mode (spec §8.2): force the
 		// first-start bootstrap (self-generate password + encrypt + report on
@@ -388,6 +423,11 @@ func (a *Agent) unlockWithPassword(pw string) error {
 //
 // It is a no-op for unlocked agents.
 func (a *Agent) handleSecureModeResponse(resp *apiv1.HeartbeatResponse) error {
+	if resp != nil && resp.SecureModeHalt {
+		logger.WithComponent("agent").Error("secure mode halt from kernel")
+		agentHalt()
+		return nil
+	}
 	if a.secure == nil || !a.secure.locked {
 		return nil
 	}
@@ -539,4 +579,59 @@ func parseAgentSectionValue(plain, key string) string {
 		}
 	}
 	return ""
+}
+
+type agentBinaryBinding struct {
+	Hash    string    `json:"hash"`
+	BoundAt time.Time `json:"bound_at"`
+}
+
+func agentBinaryTPMPath(v *securemode.Vault) string { return v.ConfigPath + ".bin.tpm" }
+
+func (a *Agent) sealAgentBinary() error {
+	if !requireAgentTPMBinding {
+		return nil
+	}
+	if a.secure == nil || a.secure.tpm == nil {
+		return fmt.Errorf("secure mode requires TPM")
+	}
+	hash, err := currentAgentHash()
+	if err != nil {
+		return err
+	}
+	payload, err := json.Marshal(agentBinaryBinding{Hash: hash, BoundAt: time.Now().UTC()})
+	if err != nil {
+		return err
+	}
+	blob, err := a.secure.tpm.Seal(payload)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(agentBinaryTPMPath(a.secure.vault), blob, 0o600)
+}
+
+func verifyAgentBinary(v *securemode.Vault, tpm securemode.TPMBinder) error {
+	if tpm == nil {
+		return fmt.Errorf("secure mode requires TPM")
+	}
+	blob, err := os.ReadFile(agentBinaryTPMPath(v))
+	if err != nil {
+		return fmt.Errorf("agent binary binding missing: %w", err)
+	}
+	raw, err := tpm.Unseal(blob)
+	if err != nil {
+		return err
+	}
+	var b agentBinaryBinding
+	if err := json.Unmarshal(raw, &b); err != nil {
+		return err
+	}
+	hash, err := currentAgentHash()
+	if err != nil {
+		return err
+	}
+	if b.Hash != hash {
+		return fmt.Errorf("agent binary hash mismatch: bound=%s current=%s", b.Hash, hash)
+	}
+	return nil
 }

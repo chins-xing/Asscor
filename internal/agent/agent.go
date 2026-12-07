@@ -1678,7 +1678,7 @@ func (a *Agent) runCommand(cmd *apiv1.Command) {
 	case "isolate_host", "deisolate_host":
 		a.delegateRootCommand(cmd)
 		return
-	case "securemode_exit", "securemode_rotate", "securemode_unlock", "securemode_enter":
+	case "securemode_exit", "securemode_rotate", "securemode_unlock", "securemode_enter", "securemode_halt", "securemode_rebind":
 		// Kernel-issued secure-mode instructions (spec §8.2). The password
 		// travels in Params (exit/rotate/unlock) and the command is
 		// HMAC-authenticated before this dispatch; these never touch the
