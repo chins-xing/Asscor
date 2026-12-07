@@ -472,10 +472,6 @@ func (s *KernelServiceImpl) Heartbeat(ctx context.Context, req *apiv1.HeartbeatR
 		threatCoeff = s.cti.GetCoefficient()
 	}
 
-	halt := false
-	if h, ok := s.secureMode.(interface{ AgentsHalted() bool }); ok && h.AgentsHalted() {
-		halt = true
-	}
 	return &apiv1.HeartbeatResponse{
 		Ok:                 true,
 		ThreatCoefficient:  threatCoeff,
@@ -483,7 +479,6 @@ func (s *KernelServiceImpl) Heartbeat(ctx context.Context, req *apiv1.HeartbeatR
 		CheckConfig:        s.buildAgentCheckConfig(),
 		SecureModeUnlock:   secureModeUnlock,
 		SecureModeNoSecret: secureModeNoSecret,
-		SecureModeHalt:     halt,
 	}, nil
 }
 

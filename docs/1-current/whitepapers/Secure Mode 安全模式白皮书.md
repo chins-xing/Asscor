@@ -1,8 +1,8 @@
 # ASSCOR Secure Mode 安全模式白皮书
 
-> **版本：** v1.1 | **适用：** ASSCOR v0.2.3（ASSCOR-Research-Core 分支，build-tag `securemode`） | **日期：** 2026-12-07
+> **版本：** v1.0 | **适用：** ASSCOR v0.2.3（ASSCOR-Research-Core 分支，build-tag `securemode`） | **日期：** 2026-08-28
 > **配套文档：** [Secure Mode 模块设计（SDD）](../design/2026-08-21-secure-mode-design.md)、工程实现白皮书（§11 微内核架构）、ASSCOR 使用手册（Secure Mode 章节）
-> **模块实现：** `internal/securemode/`（26 个非测试 Go 文件），build-tag：`securemode`
+> **模块实现：** `internal/securemode/`（23 文件），build-tag：`securemode`
 
 ---
 
@@ -41,9 +41,6 @@ internal/securemode/
 ├── password.go     # 密码校验文件（argon2id 哈希，离线校验）
 ├── persist.go      # 登记表加密持久化（P0-1）
 ├── registry.go     # 证书指纹 → agent_id → 密码 登记表
-├── tpm_linux.go     # TPM2 seal/unseal、PCR policy session
-├── key_store.go     # 应用密钥（评估签名/HMAC）TPM 密封与迁移
-├── kernel_binding.go # 内核二进制哈希绑定
 ├── securemode.go   # 常量与格式定义（魔数 "ASCM"、格式版本 1）
 └── *_test.go       # 各组件单测（含 e2e 组合测试）
 ```
@@ -357,7 +354,7 @@ go build -tags "securemode,heartbeat,commander,policy,cti,assessor,attck_ext,spc
 
 ---
 
-## 11.1 TPM 2.0 强制绑定与 PCR 策略（2026-12-07）
+## 11.1 TPM 强制绑定（2026-11-30）
 
 Secure Mode 现在在 **kernel 与 agent 两侧都强制**使用 TPM 2.0 保护解锁密码：
 
@@ -366,28 +363,18 @@ Secure Mode 现在在 **kernel 与 agent 两侧都强制**使用 TPM 2.0 保护�
 - 进入 run 模式时，run-mode 密码通过 TPM SRK **seal** 为 `securemode.tpm`（0600）；
   `mode unlock`、`mode exit`、`mode set-password` 都必须先 **unseal** 并与密码做常量时间比较。
 - run 模式重启时，缺少 `securemode.tpm` 或 unseal 失败都会拒绝解锁。
-- 密封对象使用 `fixedTPM|fixedParent|adminWithPolicy`，默认绑定 **PCR 7（Secure Boot）、11（kernel boot）、14（shim/MOK）**；`ASSCOR_TPM_PCRS` 可覆盖，`off` 可关闭。旧的无 PCR `userWithAuth` blob 仍可 unseal。
+- sealed object 使用 `fixedTPM|fixedParent|userWithAuth`，只能在同一 TPM 上 unseal。
 - 非 Linux 平台或没有 TPM 的平台：Secure Mode 不可用（构建可过，启动 fail-closed）。
 - agent 侧：首次加密前把 ephemeral 密码 seal 到 `agent.ini.tpm`；解锁/退出/轮换/自恢复前 unseal 校验；`agent.ini.enc` 脱离本机 TPM 无法解锁。
 
-**验证**：dl360gen9 上用 `swtpm` 软件 TPM 跑通：
-
-```text
-ASSCOR_TPM_PATH=/tmp/swtpm.sock（默认 PCR 7,11,14）
-  TestRealTPMSealUnseal        PASS
-  TestRealTPMKernelBinding     PASS
-
-ASSCOR_TPM_PCRS=23
-  TestRealTPMPCRPolicyRejectsChange PASS
-  → seal 后 extend PCR 23，unseal 被拒绝
-```
+**验证**：dl360gen9 上用 `swtpm` 软件 TPM 跑通真实 seal/unseal：
+`ASSCOR_TPM_PATH=/tmp/swtpm.sock TestRealTPMSealUnseal`。
 
 **边界**：
 
-- 已绑定 PCR 策略，但**仍不是远程证明**：没有 AK quote/verifier，只证明“本机 PCR 与密封时一致”；
+- 当前未绑定 PCR 策略（不是远程证明）；只证明“同一 TPM 才能解封”；
 - TPM 丢失/更换后无法自动恢复，需要显式恢复流程；
 - `ASSCOR_TPM_PATH` 仅用于测试/无硬件 TPM 的部署，生产应使用硬件 TPM；
-- PCR 变化（固件/内核/安全启动更新）会导致 unseal 失败，需要显式 rebind/re-enroll；
 - 密码仍经 argon2id 派生用于文件加密，TPM 绑定的是解锁凭据，不替代 AES-GCM。
 
 ## 11.2 内核二进制完整性绑定（2026-11-30）
@@ -405,52 +392,11 @@ ASSCOR_TPM_PCRS=23
 - 运行阶段：触发 `OnIntegrityFailure`，`cmd/kernel` 停止 gRPC 服务、执行 `k.Shutdown()` 并以非零码退出；agent 侧在 kernel 不可达后按既有重试上限退出；
 - 管理员可用 `mode rebind --password <pw>` 验证 run-mode 管理密码后重新 seal 当前哈希；这是唯一的正常重绑定入口。
 
-边界：kernel 二进制哈希单独密封；启动链由 PCR 7/11/14 策略覆盖，但没有远程证明。
-
-## 11.3 Agent 二进制绑定与完整性停机（2026-12-07）
-
-agent 侧不再只密封临时密码：
-
-1. 首次进入 run 模式时，把 agent 可执行文件的 SHA-256 密封到 `agent.ini.bin.tpm`；
-2. 加密态启动必须 unseal 并比对当前二进制，哈希不符 **fail-closed**；
-3. `securemode_rebind` 校验口令后重封当前二进制；
-4. 心跳 `SecureModeReport.agent_hash` 上报二进制哈希；
-5. kernel 完整性守卫失败时 `MarkAgentsHalted()`，下一次心跳带 `secure_mode_halt=true`，agent 停止；命令 `securemode_halt` 同样停机。
-
-测试：`TestAgentBinaryBindingRejectsReplacement`、`TestSecureModeHaltStopsAgent`。
-
-限制：停机依赖下一次心跳，不是即时推送；实验室 CT 没有 TPM，不能直接把 agent 换成 `-tags securemode` 二进制。
-
-## 11.5 TPM quote evidence（2026-12-07）
-
-- `tpmBinder.Attest(nonce, pcrs)` 使用持久 AK（`ASSCOR_TPM_AK_PATH`，默认 `/var/lib/asscor/securemode-ak.tpm`），对 nonce + PCR 生成 quote，返回 `quote/signature/ak_public/pcrs`。
-- 已用 swtpm 验证 `TestRealTPMAttestQuote`。
-- `VerifyAttestation` 可用 AK 公钥验签，并校验 nonce、PCR 选择与 PCR 摘要；错误 nonce 会被拒绝。
-- `AttestationPolicy` 固定 AK 公钥哈希与期望 PCR，提供本地参考值验证（可保存/加载，0600），并支持 Ed25519 签名/验签。
-- `IssueAKCertificate` / `VerifyAKCertificate` 可用部署 CA 为 quote AK 签 X.509 并验证链与公钥。
-- `AKRegistry` 提供本地注册/吊销/证书匹配校验，JSON 0600 持久化。
-- `Verifier` 组合策略与 registry，提供 `Verify` 和 `POST /verify` handler（1MiB body），支持 mTLS 客户端证书 SHA-256 白名单；为空时仍需认证代理。
-- **不是远程证明**：registry 是本地权威，没有参考值分发；吊销不传播到其它部署。
-
-## 11.4 应用密钥 TPM 化（2026-12-07，I-3）
-
-设置 `ASSCOR_TPM_KEYS=1` 后：
-
-- 评估签名密钥 `ASSCOR-assessment-key` 走 `LoadOrCreateTPMKey`；
-- 命令 HMAC 密钥 `ASSCOR-hmac-key` 走 `LoadOrCreateTPMStringKey`；
-- 已有 `.tpm` 时 unseal；只有旧明文时读取→密封→删除明文；都没有时生成后密封；
-- commander 轮换后重新 seal；
-- TPM 模式失败时 **不回退明文**，签名/命令签名保持禁用。
-
-测试：`TestLoadOrCreateTPMKeyMigratesLegacy`、`TestLoadOrCreateTPMStringKeyMigratesLegacy`。
-
-限制：未设置 `ASSCOR_TPM_KEYS=1` 时仍使用原文件；密钥元数据文件仍为明文（只含时间/哈希）。
+边界：当前不绑定 PCR/启动链，只绑定“同一 TPM + 当前二进制哈希”。
 
 ## 12. 参考
 
 - [Secure Mode 模块设计（SDD，2026-08-21）](../design/2026-08-21-secure-mode-design.md)
-- [TPM 设计基线（2026-12-07）](../design/SECUREMODE_TPM_DESIGN_2026-12-07.md)
-- [TPM 强制绑定验证（2026-11-30）](../../2-experiments/SECURE_MODE_TPM_VALIDATION_2026-11-30.md)
 - README.md 「Secure Mode（实验性，build-tag：securemode）」章节
 - 工程实现白皮书 §11 微内核架构（§11.3 插件表 securemode 行）
 - ASSCOR 使用手册「Secure Mode 安全模式」章节（操作手册视角）

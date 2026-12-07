@@ -48,11 +48,6 @@ type SecureModeReport struct {
 	// has no hmac_key, so unlock cannot ride the HMAC-protected command
 	// channel).
 	Locked bool `json:"locked,omitempty"`
-	// AgentHash is the SHA-256 of the agent binary, reported so the kernel
-	// can see a replaced executable even when the config password still unseals.
-	AgentHash string `json:"agent_hash,omitempty"`
-	// IntegrityError is set when the agent binary no longer matches its TPM binding.
-	IntegrityError string `json:"integrity_error,omitempty"`
 }
 
 // SecureModeUnlock is the kernel → agent unlock delivery. The password is the
@@ -142,9 +137,6 @@ type HeartbeatResponse struct {
 	// its password report so the next heartbeat re-registers it. It is also
 	// set for ordinary agents without a registration — they ignore it.
 	SecureModeNoSecret bool `json:"secure_mode_no_secret,omitempty"`
-	// SecureModeHalt tells the agent to stop. Set when the kernel integrity
-	// guard fires, so a tampered kernel does not keep collecting from agents.
-	SecureModeHalt bool `json:"secure_mode_halt,omitempty"`
 }
 
 // AgentCheckConfig is the check-item configuration the kernel syncs to agents.
