@@ -77,7 +77,18 @@ PASS TestRealTPMKernelBinding   (swtpm)
 ## 联邦上报
 
 `NodeReport` 增加 `kernel_hash` 与 `integrity_error`，节点上报主 kernel 可见。
-**未完成**：主 kernel 触发后跨节点停止、节点 kernel 带动 agent 停机的分布式链路。
+agent 配套（2026-12-07）：
+
+- 首次进入 run 模式时，除密封 ephemeral 密码外，再把 agent 二进制 SHA-256 密封到 `agent.ini.bin.tpm`；
+- 加密态启动必须 unseal 并比对当前可执行文件，哈希不符则 fail-closed；
+- `securemode_rebind` 在校验口令后重封当前二进制；
+- 心跳 `SecureModeReport.agent_hash` 上报二进制哈希；
+- kernel 完整性守卫失败时 `MarkAgentsHalted()`，下一次心跳 `secure_mode_halt=true`，agent 停止。已注册命令 `securemode_halt` 同样停机。
+
+测试：`TestAgentBinaryBindingRejectsReplacement`、`TestSecureModeHaltStopsAgent`。
+
+实验容器没有 TPM，不能把现有 agent 直接换成 `-tags securemode` 二进制，否则会 fail-closed 停报。落地步骤是给 agent 提供 `ASSCOR_TPM_PATH`（swtpm 或硬件 TPM）后再替换二进制。
+
 
 ## 边界
 
