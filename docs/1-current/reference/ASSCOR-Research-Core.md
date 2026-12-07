@@ -48,6 +48,22 @@
 - 研究线改动过的底座文件留在 ARC，登记到 `scripts/main-base-drift-manifest.txt`，清单外路径必须逐字节一致；
 - docs 结构可共享，但 **SRD-DYN 相关文档例外：只在 ARC**。
 
+## 回滚记录（2026-12-08）
+
+`main` 上一度混入 Secure Mode TPM 新功能（21 个提交，`698854b`…`2d2abe1`），违反“main 只做加固与修复”。已于 2026-12-08 在 `main` 上以 revert 方式回滚：
+
+| 回滚提交 | 内容 |
+|---|---|
+| `50aa329` | Block B（`fdff851`…`2d2abe1`，18 个提交）：PCR 密封、持久 AK、quote evidence、attestation policy/registry/verifier、评估与命令密钥 TPM 密封、TPM 设计文档 |
+| `be4d87d` | Block A（`698854b`/`a9d9c5a`/`813cbed`）：kernel 与 agent 强制 TPM 绑定、kernel 哈希绑定、白皮书 TPM 章节 |
+
+约束：
+
+- `main` 的 `internal/securemode`、`internal/agent`、`internal/commander`、`internal/integrity`、`cmd/kernel`、`extensions/federation`（`snapshot.go`/`types.go`）与 ARC 的差异是**有意**的，不得由 `main` 反向同步到 ARC；
+- 两个回滚提交只存在于 `main`，ARC 保留全部 TPM 实现；
+- 回滚后验证：`go build ./...` 通过；`go test -tags securemode ./internal/securemode ./internal/agent`、`-tags commander ./internal/commander`、`-tags integrity ./internal/integrity`、`-tags federation,engine ./extensions/federation` 全部通过；`scripts/check-doc-refs.sh` 为 `DANGLING: 0`；
+- TPM 能力若要重新进入 `main`，必须逐模块走“ARC → main 晋升门禁”，不允许再次整包同步。
+
 ## 检查
 
 ```bash
