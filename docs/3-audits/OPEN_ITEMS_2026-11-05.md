@@ -2,8 +2,8 @@
 
 > **范围说明（2026-11-30）**：本文只统计 2026-11-27 结案时的旧欠账，`open=0` 不代表新路线图完成；LayeredGraph、Secure Mode TPM 等后续工作见各自专题文档；SRD-DYN 仅属于 ARC，main 不含其代码/文档。
 
-> **当前 open 项：10。** 其中 2026-11-27 旧欠账仍为 0（3 项完成、5 项延后、2 项接受/不做）；
-> 2026-12-07 信息完整性与防篡改审计新增 **I-1～I-10 共 10 项未关闭**。延后项不是“已实现”，触发条件满足时重新开项。
+> **当前 open 项：14。** 其中 2026-11-27 旧欠账仍为 0（3 项完成、5 项延后、2 项接受/不做）；
+> 2026-12-07 信息完整性与防篡改审计新增 **I-1～I-10 共 10 项未关闭**；2026-12-08 分支资产清点新增 **M-1～M-4 共 4 项未关闭**。延后项不是“已实现”，触发条件满足时重新开项。
 
 ## 结案决定（剩余 10 项）
 
@@ -35,13 +35,25 @@
 | I-9 | 日志 | **未修复** | 评估 jsonl 无哈希链/签名，删改中间行不可发现 | 同上 I-9 |
 | I-10 | 停机 | **未修复** | kernel 完整性失败后 agent 等下一次心跳才停 | 同上 I-10 |
 
+## 2026-12-08 分支资产清点新增（未关闭）
+
+清点基线：`main` = `6ddcb2f`、ARC = `7bb202a`，分叉点 `df8342e`（2026-09-12）。
+
+| ID | 类别 | 状态 | 摘要 | 证据 |
+|---|---|---|---|---|
+| M-1 | 分支治理 | **未修复** | 「同步自 ARC」的 118 个提交是重写副本而非 cherry-pick：同一修复在两边是两套 hash（方向① 审计修复在 ARC 是 15 个提交，在 main 是 `81c27bb` 单个 squash），git 无法判定等价，双线会复利分叉 | `git log --format=%s ASSCOR-Research-Core..main`（179 个独有提交中 118 个含「同步自」） |
+| M-2 | 分支治理 | **未修复** | main 未跟进 ARC `ef5e6d6` 的文档 taxonomy 迁移：ARC 已删除的旧目录（`audits` 82 个、`asscor-architecture-review` 20 个、其 `-zh` 20 个、`superpowers` 3 个）与 29 个根平铺 md 仍在 main，合计约 154 个遗留文件；平铺的《工程实现白皮书》与 `1-current/whitepapers/` 下的副本两处并存。`check-doc-refs.sh` 报 0 不代表干净——无人引用就没有悬空 | 两分支 `docs` 目录二级计数 |
+| M-3 | 分支治理 | **未修复** | 策略文档要求的门禁脚本 `scripts/check-main-base-consistency.sh`、`scripts/main-base-drift-manifest.txt` 只存在于 ARC，main 只有 5 个脚本（ARC 9 个）⇒「底座一致性」这条硬约束无法验证；这是 21 个 TPM feature 提交能进 main 而未被拦下的机制性原因 | `ASSCOR-Research-Core.md`「底座一致性」「检查」两节 |
+| M-4 | 分支治理 | **未修复** | ARC 的 `304bbd6`（edgefactor 观测链）、`e2cca02`（模块联动）、`4c1ab06`（同名双条目重复计分）、`3175f5d`（D-07/A14/A17）等改动没进 main，也没有登记表；同名文件差异：`engine/assessor.go` +63、`engine/ssam/adapter_engine.go` +53、`config/configs_templates_test.go` +304/−27、`persistence/persistence_test.go` +110、`.gitignore` +86 | `git diff --numstat main ASSCOR-Research-Core` |
+
 ## 完成统计
 
 - 已完成 / 已验证：**33 项**
 - 接受风险：1 项（B3）
 - 关闭（不做）：2 项（B4、B5）
 - 延后（带触发条件）：7 项（A1、A3、A5、A7、B1、B2、L-2）
-- **open：10**（旧欠账 0 + 2026-12-07 完整性新增 10）
+- 分支治理新增：4 项（M-1～M-4）
+- **open：14**（旧欠账 0 + 2026-12-07 完整性新增 10 + 2026-12-08 分支治理新增 4）
 
 ---
 
