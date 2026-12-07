@@ -28,7 +28,7 @@
 | I-2 | 完整性 | **未修复** | 评估 HMAC 只覆盖总分/检查条数，不覆盖检查明细 | 同上 I-2 |
 | I-3 | 密钥 | **未修复** | 评估签名密钥、命令 HMAC 密钥均为普通文件，未进 TPM | 同上 I-3 |
 | I-4 | 算法 | **未修复** | 算法常量校验失败只记日志；`verify_algo=false` 可关闭 | 同上 I-4 |
-| I-5 | TPM | **未修复** | 密封未绑定 PCR，无远程证明 | 同上 I-5 |
+| I-5 | TPM | **部分修复** | 已实现 PCR 7 默认绑定的密封与 PCR 变化拒绝；仍无 AK quote/远程证明 | 同上 I-5；`SECURE_MODE_TPM_VALIDATION_2026-11-30.md` PCR 节 |
 | I-6 | Agent | **未修复** | `agent_hash` 上报后 kernel 不保存、不比对 | 同上 I-6 |
 | I-7 | 联邦 | **未修复** | 联邦 HMAC 证明发送者，不证明 `avg_ssam` 与 host facts 一致 | 同上 I-7 |
 | I-8 | 扩展 | **未修复** | `Source.Checksum` 为空时安装校验直接跳过 | 同上 I-8 |
