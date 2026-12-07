@@ -55,8 +55,12 @@
 git ls-tree -r --name-only main | grep -E 'internal/srddyn|SRD-DYN|SRD_DYN'
 # 应无输出
 
-# 底座一致性
-bash scripts/check-main-base-consistency.sh
+# 底座一致性（在 ARC 工作区跑，默认对照 main；清单必须显式传入，否则只报漂移面不做登记核对）
+MANIFEST=scripts/main-base-drift-manifest.txt bash scripts/check-main-base-consistency.sh
+# 期望 => 黄（exit 3）：清单外逐字节一致，清单内 N 条有意差异且两侧都与登记一致
+# 反向检查（在 main 工作区）：BASE_REF=ASSCOR-Research-Core MANIFEST=scripts/main-base-drift-manifest.txt bash scripts/check-main-base-consistency.sh
+# 退出码：0=绿（清单已空、两侧完全一致）3=黄（仅清单内有意差异）1=红（清单外漂移或登记失效）
+
 # 文档引用
 bash scripts/check-doc-refs.sh
 ```

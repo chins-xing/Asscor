@@ -55,6 +55,14 @@ if ! git rev-parse --verify --quiet "${BASE_REF}^{commit}" >/dev/null 2>&1; then
   fi
 fi
 
+# 反向检查（2026-12-08）：清单的第一列恒为 **ARC 侧**、第二列恒为 **main 侧**，
+# 与 HEAD 是哪一边无关。从 main 工作区跑时 HEAD 才是 main 侧，若不换位就会把两侧
+# 读反，把全部条目报成「[登记失效] main侧」——那是假红，不是漂移。
+case "$BASE_REF" in
+  *ASSCOR-Research-Core*) SWAP=1 ;;
+  *) SWAP=0 ;;
+esac
+
 BASE=(
   api pluginsdk optional deploy scripts
   cmd/agent cmd/asscor cmd/kernel
@@ -152,8 +160,13 @@ while IFS= read -r line; do
     continue
   fi
   arc_reg="$f1"; main_reg="$f2"; path="$f3"
-  arc_actual=$(blob HEAD "$path")
-  main_actual=$(blob "$BASE_REF" "$path")
+  if [ "$SWAP" = "1" ]; then
+    arc_actual=$(blob "$BASE_REF" "$path")
+    main_actual=$(blob HEAD "$path")
+  else
+    arc_actual=$(blob HEAD "$path")
+    main_actual=$(blob "$BASE_REF" "$path")
+  fi
 
   bad=""
   [ "$arc_actual" != "$arc_reg" ] && bad="${bad}ARC侧(登记${arc_reg:0:12} 实际${arc_actual:0:12}) "

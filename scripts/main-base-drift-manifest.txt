@@ -102,3 +102,61 @@ c3182f84b8b472c3e0cb5c27a707e1bc39a6a1d6  MISSING  configs/federation/nk1.ini  #
 e1f36206ad5873723040b343630c974bdc6355e1  MISSING  internal/kernel/persistence_types_test.go  #  观测链在落盘层的研究线新测试（main  上不存在）
 b7bd641ed381329328137dd4f2422546f42ef22b  MISSING  internal/model/edgefactor_chain_test.go  #  观测链在契约层的研究线新测试（main  上不存在）
 f7c9b2e156dd9a088957c97c9f8e1c34f37ad5c6  MISSING  internal/engine/ssam/task18_collapse_test.go  #  ARC-only（有意差异）：Task  18  合成层双条目折叠的研究线测试（main  上不存在）
+
+# ---- Secure Mode TPM（2026-12-08 从 main 回滚；commit 50aa329 / be4d87d）----
+# main 只做加固/修复，TPM feature 全部留在 ARC。回滚后 main 侧要么没有该文件（MISSING），
+# 要么是 TPM 之前的基线版本；任何一次把 TPM 能力带回 main 都必须先走晋升门禁。
+82bba046079d7e18d07435a688c9db7eb32a940c  c51292030ebb7cc2c43234053cbf032db6a05bb4  api/v1/asscor.pb.go  # attestation/verifier 契约字段：仅 ARC
+f951feefe3e0aa74644692b5beabd8065b2aa8a9  ee1ae95384018ffd326db16bf1f3bec8269f5499  cmd/kernel/main.go  # kernel 启动期 TPM 强制绑定与哈希绑定：仅 ARC
+63cccfe8d49b9842e65aa61e395be6672e6b8d10  bbe1603480c706b8fbe4a29f1755aab08864e086  cmd/kernel/securemode_on.go  # kernel 启动期 TPM 强制绑定与哈希绑定：仅 ARC
+a65ed5e8af0486c98de93b8fefd67536484a1729  da043236ee2d173ec58c7e697b0490aa82c49903  cmd/kernel/securemode_on_test.go  # TPM 相关测试只在 ARC（main 无对应实现）
+3d79e0b14bf1b57111b0d9f99a54ad07b5ea620c  3db2e9a19941b047211c560b3403882972fd3c9b  go.mod  # ARC 侧含 github.com/google/go-tpm 依赖；main 回滚后无此依赖
+c30badf64be2344daf7c708db72b233c313d45f4  172e1abff8daedcc8336f1587bd8e6cf71215e2d  go.sum  # ARC 侧含 github.com/google/go-tpm 依赖；main 回滚后无此依赖
+6e04523b0edfc4a5ab15c1b241014b541fac6f11  1fd80bcd0fa6ebbbd3e1e13242e7b496c0df99ac  internal/agent/agent.go  # agent 侧 TPM 绑定与完整性停机：仅 ARC
+9a52e5b48174533fd00b2278c934cb62b87b6a20  587365687927b2e0dc3ce05ce989ae9fd51f44f9  internal/agent/securemode.go  # agent 侧 TPM 绑定与完整性停机：仅 ARC
+c219a44b5750569f8a12d3d7b44a6ced706c3b22  MISSING  internal/agent/tpm_binding_test.go  # TPM 相关测试只在 ARC（main 无对应实现）
+3d8166939d178b4cfeca08fbb9538d3c95ddf242  MISSING  internal/agent/tpm_testinit_test.go  # TPM 相关测试只在 ARC（main 无对应实现）
+ad33e4cca59c038a7f84347c177d97e2ad34e43e  86a4045c2018476b36648a25551c94cc25745ab9  internal/commander/commander.go  # TPM 能力相关的底座改动：仅 ARC
+11a552a5893abc2899cd9dade4342b32495987c7  fe451b20c59690a569f44e5fdf314953a92bc4fe  internal/comms/services.go  # TPM 能力相关的底座改动：仅 ARC
+c496d87efd4366bae72cc496e4515f53130a325d  3a9c113350b17462c7bc2f84393cae324ee42334  internal/integrity/sign.go  # TPM 能力相关的底座改动：仅 ARC
+2d0c5e74831f6ee6c0abe35c9ef4e48994eb01f6  MISSING  internal/securemode/attestation.go  # TPM 控制器/密钥密封/attestation/verifier：仅 ARC
+81a4bc9423a5db99c5e9dd516047d029092b8f52  MISSING  internal/securemode/attestation_ak_cert.go  # TPM 控制器/密钥密封/attestation/verifier：仅 ARC
+79f1dcbf31ce5d1c79923dc4184e191accca7a2e  MISSING  internal/securemode/attestation_ak_cert_test.go  # TPM 相关测试只在 ARC（main 无对应实现）
+a5a09cd948c852972508461ec3b31fdc068163f7  MISSING  internal/securemode/attestation_policy.go  # TPM 控制器/密钥密封/attestation/verifier：仅 ARC
+6e25b699ca81dd3c00486939ea2af9f1b8c26c66  MISSING  internal/securemode/attestation_policy_sign.go  # TPM 控制器/密钥密封/attestation/verifier：仅 ARC
+8012837665ec6ef3e40c60a529412a5afce04e24  MISSING  internal/securemode/attestation_policy_test.go  # TPM 相关测试只在 ARC（main 无对应实现）
+7a58f21b86ee24f16722932436f89a3708341a25  MISSING  internal/securemode/attestation_registry.go  # TPM 控制器/密钥密封/attestation/verifier：仅 ARC
+62db6e3edd315f5cded2f52cbd834be6a421249a  MISSING  internal/securemode/attestation_registry_test.go  # TPM 相关测试只在 ARC（main 无对应实现）
+6a7bf61ef0301e61b8cd930756aafb8ab1559d9c  MISSING  internal/securemode/attestation_verify.go  # TPM 控制器/密钥密封/attestation/verifier：仅 ARC
+63a957b6db8119a4a8116c5c1ebaebe8abdcc500  472a2949cea2f2d040a5c93cd37fbccaad1d001f  internal/securemode/cli.go  # TPM 控制器/密钥密封/attestation/verifier：仅 ARC
+b0dd5d04b1923599eb133261c36496fd4d8e7338  a8611c5e5544b934fb38626710bcf2ac952fe55b  internal/securemode/controller.go  # TPM 控制器/密钥密封/attestation/verifier：仅 ARC
+133dbfbfbfb95772bc1cf493a31175e4ef03fde4  MISSING  internal/securemode/kernel_binding.go  # TPM 控制器/密钥密封/attestation/verifier：仅 ARC
+d962939fa4eb6d41b264161d368d080e0edf579a  MISSING  internal/securemode/kernel_binding_test.go  # TPM 相关测试只在 ARC（main 无对应实现）
+b7524d88af246fb2c5bec9edade986768960578c  MISSING  internal/securemode/kernel_guard_test.go  # TPM 相关测试只在 ARC（main 无对应实现）
+a4464119c3d54b32f287f68eacdc45fd79197594  MISSING  internal/securemode/key_store.go  # TPM 控制器/密钥密封/attestation/verifier：仅 ARC
+994618c6a4e2beddaf2bb72ae941fee916e5fa5f  MISSING  internal/securemode/key_store_test.go  # TPM 相关测试只在 ARC（main 无对应实现）
+be896c8c66d96a543b86e22692ca63b98607e633  MISSING  internal/securemode/tpm_controller.go  # TPM 控制器/密钥密封/attestation/verifier：仅 ARC
+5ad939b3bea9336e84527f22ee80a38fc815b0be  MISSING  internal/securemode/tpm_controller_test.go  # TPM 相关测试只在 ARC（main 无对应实现）
+be4d8373abfc8606e34908031c4b308029a61ad3  MISSING  internal/securemode/tpm_linux.go  # TPM 控制器/密钥密封/attestation/verifier：仅 ARC
+e2bce917e1ae658de1015b58704e07e7c72386b4  MISSING  internal/securemode/tpm_other.go  # TPM 控制器/密钥密封/attestation/verifier：仅 ARC
+77db1784b2fd02278cf89ff600335730a72c2120  MISSING  internal/securemode/tpm_pcr_linux_test.go  # TPM 相关测试只在 ARC（main 无对应实现）
+53b582201c356b8c8024edc76ba152d56a3048ee  MISSING  internal/securemode/verifier.go  # TPM 控制器/密钥密封/attestation/verifier：仅 ARC
+14cc0bce242a7c7a39be821a59f5f74f12a5cff6  MISSING  internal/securemode/verifier_test.go  # TPM 相关测试只在 ARC（main 无对应实现）
+
+# ---- SRD-DYN（策略硬约束：只在 ARC，main 不得含其代码或文档）----
+e358373298c6492c5ce4ea0eae4d0699c25fc5ea  MISSING  internal/srddyn/acceptance_test.go  # SRD-DYN 研究模块：分支策略禁止进 main
+33205fc087e319355406da55dbdd5f9121f6dfe6  MISSING  internal/srddyn/event.go  # SRD-DYN 研究模块：分支策略禁止进 main
+0452f5bf50132a95ef2e9cc4de13df18d3ab7f68  MISSING  internal/srddyn/filter.go  # SRD-DYN 研究模块：分支策略禁止进 main
+e9dd8c560eebe5ec5c3a861637d7509f40e4e9eb  MISSING  internal/srddyn/filter_test.go  # SRD-DYN 研究模块：分支策略禁止进 main
+e8eeaab006ff82c90b7f75c8b5247b86841c1bb2  MISSING  internal/srddyn/fisher.go  # SRD-DYN 研究模块：分支策略禁止进 main
+7e7b6515e2e703f28e4e35b347175e2829cd8aab  MISSING  internal/srddyn/fisher_test.go  # SRD-DYN 研究模块：分支策略禁止进 main
+cf429c0fe19496f8dffe3106bcd1de6f48b3fc56  MISSING  internal/srddyn/forecast.go  # SRD-DYN 研究模块：分支策略禁止进 main
+bedbce307a4f39219fe105dfe5c47244e4be3bf4  MISSING  internal/srddyn/metrics.go  # SRD-DYN 研究模块：分支策略禁止进 main
+55c43c454be8bd89a334921aed82470cb8305d39  MISSING  internal/srddyn/profile.go  # SRD-DYN 研究模块：分支策略禁止进 main
+f7c9c634ff8a4aea9ae65bca37e5f501cd4cc11f  MISSING  internal/srddyn/profile_test.go  # SRD-DYN 研究模块：分支策略禁止进 main
+17661f9d7e5856e4ee75740d2d0140c44eed1d76  MISSING  internal/srddyn/recover.go  # SRD-DYN 研究模块：分支策略禁止进 main
+f8b7cfcf856023b23cc175cb14e7aa8a196d5952  MISSING  internal/srddyn/recover_test.go  # SRD-DYN 研究模块：分支策略禁止进 main
+3870155362435b6290a0867f2be2f595285ae315  MISSING  internal/srddyn/recover_unknown.go  # SRD-DYN 研究模块：分支策略禁止进 main
+03cce0e236591598d74159ef745dd1685dd31ce3  MISSING  internal/srddyn/sobol.go  # SRD-DYN 研究模块：分支策略禁止进 main
+b1b01532ce2e0cf66e22e13a2d6637eccc39130a  MISSING  internal/srddyn/srddyn.go  # SRD-DYN 研究模块：分支策略禁止进 main
+fbf2f3d0c54be7a2e061bfcc809249e5c29910f1  MISSING  internal/srddyn/srddyn_test.go  # SRD-DYN 研究模块：分支策略禁止进 main
