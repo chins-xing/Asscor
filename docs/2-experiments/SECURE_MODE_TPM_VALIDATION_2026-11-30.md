@@ -106,7 +106,7 @@ PASS TestRealTPMKernelBinding   (swtpm)
   - `TestRealTPMAttestQuote` PASS：quote/signature/AKPublic 非空，PCR 7 长度 32；两次 quote 的 AKPublic 相同；`VerifyAttestation` 通过，错误 nonce 被拒绝；策略验签通过，错误 AK/PCR 被拒绝。
 - AK 持久化：`ASSCOR_TPM_AK_PATH`（默认 `/var/lib/asscor/securemode-ak.tpm`）；同一设备多次 quote 公钥相同，测试已验证。
 - 新增 `VerifyAttestation`：用返回的 AK 公钥验 RSA 签名，并校验 nonce、PCR 选择、PCR 摘要。错误 nonce 实测被拒绝。
-- 新增本地 verifier `AttestationPolicy`：固定 AK 公钥哈希 + 期望 PCR 值；`Verify` 先验签/nonce/PCR 摘要，再比对 pinned AK 与参考 PCR。策略可 `Save`/`Load`（0600）。
+- 新增本地 verifier `AttestationPolicy`：固定 AK 公钥哈希 + 期望 PCR 值；`Verify` 先验签/nonce/PCR 摘要，再比对 pinned AK 与参考 PCR。策略可 `Save`/`Load`（0600），并支持 Ed25519 `SignPolicy`/`VerifyPolicySignature`（篡改参考值会失败）。
 - 边界：策略由管理员本地固定，仍没有 AK 证书/注册、远端 verifier 服务；只能称为“本地参考值验证”。
 
 ## 联邦上报
