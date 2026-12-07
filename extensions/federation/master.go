@@ -33,6 +33,9 @@ const (
 	// of each allocating a multi-MB response buffer.
 	maxInFlight = 64
 	maxPerIP    = 8
+	// maxPerToken stops one bearer (many source IPs) from occupying the
+	// global in-flight pool. Excess is 429, not 503.
+	maxPerToken = 16
 	// maxConnections caps accepted TCP connections. Idle keep-alive floods
 	// reached 15k in red-team testing with no effect; this keeps a hard bound.
 	maxConnections   = 512
@@ -68,6 +71,7 @@ type MasterServer struct {
 	conns       map[net.Conn]struct{}
 	ipMu        sync.Mutex
 	ipCounts    map[string]int
+	tokenCounts map[string]int
 	seenSigs    map[string]time.Time
 
 	mu  sync.Mutex
@@ -89,11 +93,12 @@ func NewMasterServer(collector *Collector, listenAddr, token string) *MasterServ
 		listenAddr: listenAddr,
 		token:      token,
 		// Audit D-11: conservative per-IP quota for the collection endpoint.
-		limiter:  kernel.NewRateLimiter(50, 100, nil),
-		sem:      make(chan struct{}, maxInFlight),
-		conns:    make(map[net.Conn]struct{}),
-		ipCounts: make(map[string]int),
-		seenSigs: make(map[string]time.Time),
+		limiter:     kernel.NewRateLimiter(50, 100, nil),
+		sem:         make(chan struct{}, maxInFlight),
+		conns:       make(map[net.Conn]struct{}),
+		ipCounts:    make(map[string]int),
+		tokenCounts: make(map[string]int),
+		seenSigs:    make(map[string]time.Time),
 	}
 }
 
@@ -277,19 +282,40 @@ func (m *MasterServer) Handler() http.Handler {
 	return m.limitedConcurrency(m.rateLimited(mux))
 }
 
+func inflightTokenKey(r *http.Request) string {
+	tok := r.Header.Get(WriteTokenHeader)
+	if tok == "" {
+		tok = r.Header.Get(TokenHeader)
+	}
+	if tok == "" {
+		return "anon"
+	}
+	sum := sha256.Sum256([]byte(tok))
+	return hex.EncodeToString(sum[:8])
+}
+
 func (m *MasterServer) limitedConcurrency(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ip := r.RemoteAddr
 		if h, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
 			ip = h
 		}
+		tok := inflightTokenKey(r)
 		m.ipMu.Lock()
 		if m.ipCounts[ip] >= maxPerIP {
 			m.ipMu.Unlock()
+			w.Header().Set("Retry-After", "1")
 			http.Error(w, "too many in-flight requests for this client", http.StatusTooManyRequests)
 			return
 		}
+		if m.tokenCounts[tok] >= maxPerToken {
+			m.ipMu.Unlock()
+			w.Header().Set("Retry-After", "1")
+			http.Error(w, "too many in-flight requests for this token", http.StatusTooManyRequests)
+			return
+		}
 		m.ipCounts[ip]++
+		m.tokenCounts[tok]++
 		m.ipMu.Unlock()
 		defer func() {
 			m.ipMu.Lock()
@@ -298,6 +324,11 @@ func (m *MasterServer) limitedConcurrency(next http.Handler) http.Handler {
 			} else {
 				m.ipCounts[ip]--
 			}
+			if m.tokenCounts[tok] <= 1 {
+				delete(m.tokenCounts, tok)
+			} else {
+				m.tokenCounts[tok]--
+			}
 			m.ipMu.Unlock()
 		}()
 		select {
@@ -305,7 +336,8 @@ func (m *MasterServer) limitedConcurrency(next http.Handler) http.Handler {
 			defer func() { <-m.sem }()
 			next.ServeHTTP(w, r)
 		default:
-			http.Error(w, "too many in-flight requests", http.StatusServiceUnavailable)
+			w.Header().Set("Retry-After", "1")
+			http.Error(w, "too many in-flight requests", http.StatusTooManyRequests)
 		}
 	})
 }

@@ -168,3 +168,13 @@ pcap 证据：
 - `build/audit-2026-12-03/results-a.jsonl`（若本地缺失，原始文件在 PVE `/root/t6/net_audit.jsonl`）
 - PVE `/root/t6/net_audit2.jsonl`
 - VM910 `/var/log/asscor-kernel.log`（200MB，按时间窗口筛选）
+
+## 9. 2026-12-07 残余收口
+
+| 项 | 动作 | 3 次结果 |
+|---|---|---|
+| N9 | `TestWriteJSONStreamClosesOverCap` 构造超过 8MiB 的 JSON，确认连接被关闭 | PASS |
+| N10 | 把分配器加入 `asscor-federation`（`memory.max=768M`，`oom.group=0`）后持续分配 | 3/3 分配器 `Killed`，federation pid `386096` 不变，5099/50051 仍监听 |
+| N11 | 每 token 在飞上限 16；超额与全局饱和改为 429。用修复前的 10 源×8 慢连接复测 | 3/3 另一 token 的正常探测为 **200**（修复前同场景为 503） |
+
+N11 的根因是 10 个源共用同一个 write token，占满全局 64。按 token 限额后，该 token 不能再饿死其他 token。
