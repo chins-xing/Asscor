@@ -67,6 +67,12 @@ func TestRealTPMAttestQuote(t *testing.T) {
 	if len(att.PCRs[7]) != 32 {
 		t.Fatalf("PCR 7 length = %d", len(att.PCRs[7]))
 	}
+	if err := VerifyAttestation(att, []byte("nonce-123"), []int{7}); err != nil {
+		t.Fatalf("verified quote: %v", err)
+	}
+	if err := VerifyAttestation(att, []byte("wrong-nonce"), []int{7}); err == nil {
+		t.Fatal("wrong nonce must fail")
+	}
 	att2, err := b.(interface {
 		Attest([]byte, []int) (*Attestation, error)
 	}).Attest([]byte("nonce-456"), []int{7})
