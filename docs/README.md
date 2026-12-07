@@ -75,6 +75,7 @@ docs/
 | [MITRE_ENGAGE_LIGHTWEIGHT_DESIGN.md](1-current/design/MITRE_ENGAGE_LIGHTWEIGHT_DESIGN.md) | MITRE Engage 轻量化扩展包设计 |
 | [2026-06-09-prism-ir-design.md](1-current/design/2026-06-09-prism-ir-design.md) | Prism IR 设计（已实现） |
 | [2026-08-21-secure-mode-design.md](1-current/design/2026-08-21-secure-mode-design.md) | Secure Mode 模块设计（已实现） |
+| [SECUREMODE_TPM_DESIGN_2026-12-07.md](1-current/design/SECUREMODE_TPM_DESIGN_2026-12-07.md) | TPM 设计基线：PCR 7/11/14、签名策略、AK quote、应用密钥 |
 | [ARCH_DECISIONS_2026-11-27.md](1-current/design/ARCH_DECISIONS_2026-11-27.md) | A6 架构决策：adapterhub 冻结 / ATT&CK 双形态 / comms 装配 |
 | [SRD_V2.3_PLAN_2026-10-27.md](1-current/design/SRD_V2.3_PLAN_2026-10-27.md) | SRD v2.3 计划：域内 ACL / 状态化建模 / CLI 查询 / 跨环境 ROC |
 
