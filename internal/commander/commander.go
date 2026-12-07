@@ -99,9 +99,11 @@ func (m *Module) Init(ctx context.Context, kc kernel.KernelContext) error {
 	if key == "" {
 		key = os.Getenv("ASSCOR_HMAC_KEY")
 	}
+	tpmKeyFailed := false
 	if key == "" && os.Getenv("ASSCOR_TPM_KEYS") == "1" {
 		tpmKey, err := securemode.LoadOrCreateTPMStringKey(keyPath)
 		if err != nil {
+			tpmKeyFailed = true
 			logger.WithComponent("commander").Error("TPM-sealed HMAC key unavailable; command signing disabled", "error", err)
 		} else {
 			key = tpmKey
@@ -114,7 +116,7 @@ func (m *Module) Init(ctx context.Context, kc kernel.KernelContext) error {
 			logger.WithComponent("commander").Info("loaded TPM-sealed HMAC key")
 		}
 	}
-	if key == "" {
+	if key == "" && !tpmKeyFailed {
 		savedKey, err := os.ReadFile(keyPath)
 		if err == nil && len(savedKey) > 0 {
 			key = string(savedKey)
