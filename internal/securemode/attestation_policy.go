@@ -17,6 +17,8 @@ type AttestationPolicy struct {
 	Version      int            `json:"version"`
 	AKPublicHash string         `json:"ak_public_hash"`
 	PCRs         map[int]string `json:"pcrs"`
+	SignerKey    string         `json:"signer_key,omitempty"`
+	Signature    string         `json:"signature,omitempty"`
 }
 
 func AKPublicHash(ak []byte) string {
