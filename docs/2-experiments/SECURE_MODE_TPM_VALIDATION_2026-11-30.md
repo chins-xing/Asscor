@@ -76,8 +76,8 @@ PASS TestRealTPMKernelBinding   (swtpm)
 
 ## PCR 绑定（2026-12-07）
 
-- `tpm_linux.go` 现在默认把密封对象绑定到 **PCR 7**（Secure Boot policy），通过 `ASSCOR_TPM_PCRS` 覆盖：
-  - 默认：`7`
+- `tpm_linux.go` 现在默认把密封对象绑定到 **PCR 7,11,14**（Secure Boot / kernel boot / shim-MOK），通过 `ASSCOR_TPM_PCRS` 覆盖：
+  - 默认：`7,11,14`
   - 自定义：`0,7` 等逗号列表
   - 关闭：`off` / `none` / `0`
 - 密封使用 TPM policy session（`PolicyPCR` + `PolicyGetDigest`），对象属性含 `FlagAdminWithPolicy`；旧的无 PCR blob 仍按 legacy 格式 unseal。

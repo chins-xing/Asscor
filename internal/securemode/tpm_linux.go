@@ -34,7 +34,10 @@ func parsePCRs() []int {
 	case "off", "none", "0":
 		return nil
 	case "":
-		return []int{7}
+		// systemd's well-known policy suggests 7 (Secure Boot), 11 (kernel
+		// boot) and 14 (shim/MOK). Sealing to all three binds measured boot,
+		// not just the Secure Boot switch.
+		return []int{7, 11, 14}
 	}
 	var out []int
 	for _, p := range strings.Split(v, ",") {
