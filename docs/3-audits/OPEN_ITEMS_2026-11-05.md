@@ -26,7 +26,7 @@
 |---|---|---|---|---|
 | I-1 | 完整性 | **未修复** | 评估结果只签名不验签；`latest-assessment.json` 无签名字段 | `INTEGRITY_TAMPER_AUDIT_2026-12-07.md` I-1 |
 | I-2 | 完整性 | **未修复** | 评估 HMAC 只覆盖总分/检查条数，不覆盖检查明细 | 同上 I-2 |
-| I-3 | 密钥 | **未修复** | 评估签名密钥、命令 HMAC 密钥均为普通文件，未进 TPM | 同上 I-3 |
+| I-3 | 密钥 | **部分修复** | 评估签名密钥支持 `ASSCOR_TPM_KEYS=1` 密封到 TPM（旧明文自动迁移）；命令 HMAC 密钥仍未 TPM 化 | 同上 I-3；`internal/securemode/key_store.go` |
 | I-4 | 算法 | **未修复** | 算法常量校验失败只记日志；`verify_algo=false` 可关闭 | 同上 I-4 |
 | I-5 | TPM | **部分修复** | 已实现 PCR 7 默认绑定的密封与 PCR 变化拒绝；仍无 AK quote/远程证明 | 同上 I-5；`SECURE_MODE_TPM_VALIDATION_2026-11-30.md` PCR 节 |
 | I-6 | Agent | **未修复** | `agent_hash` 上报后 kernel 不保存、不比对 | 同上 I-6 |

@@ -86,6 +86,15 @@ PASS TestRealTPMKernelBinding   (swtpm)
   - `ASSCOR_TPM_PCRS=23`：`TestRealTPMPCRPolicyRejectsChange` 先 seal，再 extend PCR 23，unseal 被拒绝（PASS）。
 - 这不是远程证明：PCR 证明的是本机启动度量与密封时一致，仍没有 AK quote/verifier。
 
+## 应用密钥 TPM 化（2026-12-07）
+
+- `ASSCOR_TPM_KEYS=1` 时，评估签名密钥走 `securemode.LoadOrCreateTPMKey`：
+  - 已有 `<key>.tpm`：unseal 后使用；
+  - 只有旧明文密钥：读取、密封、删除明文（迁移）；
+  - 都没有：生成 32 字节随机密钥并密封。
+- TPM 不可用/解密失败时**不生成新密钥**，签名保持禁用（fail-closed），避免静默换钥。
+- 命令 HMAC 密钥尚未接入，I-3 只完成评估签名密钥这一半。
+
 ## 联邦上报
 
 `NodeReport` 增加 `kernel_hash` 与 `integrity_error`，节点上报主 kernel 可见。
