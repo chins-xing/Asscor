@@ -1,0 +1,162 @@
+# ============================================================================
+# ASSCOR 底座一致性：有意差异清单（双侧登记，v3 格式）
+# ----------------------------------------------------------------------------
+# 用途：`scripts/check-main-base-consistency.sh` 的**输入**。
+#       裁定来源：用户 2026-09-13 裁定「乙」——
+#         底座路径集合 减去 本清单 之后，main 与 ARC 必须逐字节相同；
+#         清单内的差异视为**有意**，逐条核对，且**两侧都比对**。
+#
+# 格式： <登记 blob sha(ARC 侧 HEAD)>  <登记 blob sha(main 侧 BASE_REF) | ABSENT>  <路径>  # 理由
+#   · 两侧都有的文件记 main 侧 blob sha；
+#   · 只在 ARC 有的文件记字面量 ABSENT（表示「main 上不存在」）；
+#   · 任一侧与登记不符都报红（ABSENT 变成"确实存在"也算不符）。
+#
+# ⚠️ 维护须知：
+#   1. 本文件里的 ARC 侧 sha 是**提交相关**的。任何**改动底座文件**的提交之后，
+#      都必须重跑 `scripts/check-main-base-consistency.sh` 并按输出更新 ARC 侧登记，
+#      否则会报「[登记失效] … ARC侧(登记… 实际…)」。
+#   2. **不要**把研究线专属路径写进来（它们在检查的 `EXCL` 负路径里，本来就排除在外）。
+#      本清单只登记「**底座路径内**有意不同」的条目。
+#   3. 新增一条时**必须**写理由（行尾 `# …`）——没有理由的登记等于没登记。
+#
+# 生成方式（下次更新时照此重跑）：
+#   git diff --name-only main HEAD -- <底座路径…> <负路径…> | sort
+#   然后对每条取 `git rev-parse HEAD:<路径>` 与 `git rev-parse main:<路径>`。
+#
+# 最近一次全量对账（Task 39，2026-10-22）：
+#   方向①（置信度审计修复）的 15 个提交已 cherry-pick 到 main
+#   （main: 0a0e346 → 81c27bb，本地就绪、未 push）⇒ 原先 36 条"未解释漂移"
+#   降到 8 条；这 8 条与原先 7 条登记失效已在本文件逐条登记/更新。
+#   复算命令（两侧 blob 一次取全）：
+#     for p in <路径…>; do
+#       printf '%s  %s  %s\n' "$(git rev-parse HEAD:$p)" "$(git rev-parse main:$p)" "$p"
+#     done
+# ============================================================================
+
+# ---- 研究接线（底座文件被研究线改动过，按规则④留在 ARC）----
+586d07e953e542b8443b7e425392bde19ef53233  796b55a61f98fd185429c7dd37c4e1f1e1504b32  internal/engine/assessor.go  #  legacy  评分路径回填观测链（evaluateEdgeFactorChain）；main  侧已随  Task  39  带入方向①  的共享贝叶斯域分（ConfidencePolicyFromConfig/legacyCheckInputs）
+0f157c806835eb8d632a271367034896d99e3a71  31f3db0e10161f1f39ef646823c5ddbfb10fd9fe  internal/engine/ssam/adapter_engine.go  # 插件路径的合成策略钩子回填观测链；main 侧已随 Task 39 带入 SetAcceptByLowerBound（ARC 版只多观测链）
+ca50557000643e66a46d1cbfdf31cac742b08808  ffeb423620cb8f24fa3a6de0a59d28b5ad745403  internal/engine/ssam/edgefactor.go  # ARC-only（有意差异）：`activationsFromResults` 返回前调 `edgefactor.CollapseToFactors`（Task 18 合成层双条目折叠）；这是研究线 V/G/C 装配钩子，main 的产品路径不装载 V/G/C ⇒ 不移植
+5f1375889f899a3dd1bbd5ffadd56f2409c980e4  fd0a385660b1e5c5140d7160ffa7d0f2b50b567b  internal/kernel/persistence_types.go  # 落盘结构增 additive 字段 EdgeFactorChain
+bf41147e84e06e3f26aa61c3de97323895125be7  8d0b76ab7f7eae14fb388569b8fac88a0bc262d4  internal/persistence/persistence.go  # MAIN 侧有意差异（EdgeFactorChain 研究线字段）+ 双侧补 Dependencies(heartbeat)
+
+# ---- 已上 main（2026-10-22，用户批准）：两条产品修复已 cherry-pick 落地，此后不再登记 ----
+#   `cb14060` + `03db60b`（ARC）→ main `6ba127c` + `0a0e346`（`aef84de..0a0e346`）。
+#   落地后 `internal/checks/linux/checks.go` 与 `determinism_test.go` 在两侧**逐字节相同**
+#   ⇒ 不再是"漂移"，按本清单的语义（只登记**有意的差异**）**必须从清单移除**，否则会变 stale。
+#   校验（main 侧，2026-10-22）：`go build ./...` rc=0；`go test -tags checks ./internal/checks/...` rc=0；
+#   `TestOT001DetailIsDeterministic` / `TestOT001DetailFormatUnchanged` 各 `-count=20` 全 PASS。
+
+# ---- 研究线的测试（在底座路径内，但属研究接线的测试）----
+05630b7943f29c3aefeed7f54ca2403d1e1ce39d  56829bd2f8f3f00d3384574a1c4e275ebc028834  internal/persistence/persistence_test.go  # 观测链落盘的往返测试（ARC 版多研究线断言）
+a3663a4de25389daf6e9d6b028bd8c98220f112e  6cd6894cfdfbc8b539005a90572b9c471020581b  internal/config/configs_templates_test.go  # ARC 版多 4 条读研究线契约（configs/edgeexp/、lunwen/）的用例
+
+# ---- 构建面（研究线目标只在 ARC 上构建/测试）----
+
+# ---- 忽略规则 ----
+# 为何两侧不同：ARC 用 `lunwen/*` 白名单（可跟踪 lunwen/paper、lunwen/clab-lab 的研究数据与文档），
+# main 必须整目录忽略 `lunwen/`（产品分支不带研究资料）⇒ 两条规则**永不一致**。
+# ARC 侧的值随 Task 20/24 的白名单规则演进（`82c8500`/`9385b07`/`1adbb53`）；Task 26
+# 重跑检查后按实际值更新过（旧登记 bfa7717647cc 已失效）。**main 侧不变**。
+1bd1a34d861acd73968433b7d8975ab687be63ad  e5f12282dbf31166fe8d963f0eb3682d1c404380  .gitignore  # 见本段上方说明（ARC 白名单 vs main 整目录忽略；两侧永不一致，属有意差异）
+
+# ---- 对外文档（按分支表述；除横幅与结构树外逐字相同）----
+3cc9f6d5d527f9d00493e8dafc92b59e76a94a2c  fba4ad929c16f142457da62b6a59d26513310255  README_EN.md  #  同上（英文版）
+
+# ---- 文档布局引用差异（Task 39 登记；理由：两分支的 docs 目录布局不同）----
+# 实测（Task 39，2026-10-22）：
+#   git ls-tree --name-only main docs/   ⇒ 扁平布局（同一份 CONFIDENCE_MODEL_DESIGN_2026-09-08.md 直接放在 docs/ 下；
+#                                          审计目录为 docs/audits/…）
+#   git ls-tree --name-only HEAD docs/   ⇒ 分代布局（docs/1-current、2-experiments、3-audits、4-archive）
+# ARC 侧把代码注释/配置注释里的文档路径改成了 `docs/3-audits/`、`docs/1-current/…`、`docs/4-archive/plans/…`。
+# 这些路径在 main 上**不成立**（main 没有分代目录）⇒ 不能同步：同步会把 main 的引用指向不存在的路径。
+# 故登记为有意差异：**只差引用路径，不含任何行为差异**。
+3aad68a0847df4f427d4068385b51ce3e91aab33  736947e97747ea385a020b7d32fa033814723f1d  CONTRIBUTING.md  # 审计报告目录按布局写作 `docs/3-audits/`（main 为 `docs/audits/…`）；同处分叉还含首行 BOM 去除，属纯文档面
+
+# ---- ARC-only 工具与文档（Task 39 登记）----
+# `scripts/check-doc-refs.sh`：检查 `docs/1-current/**` 的引用完整性（含 --selftest），
+# 是**纯 ARC 工具**——main 没有 docs/1-current 布局，脚本在 main 上无从运行；
+# 按 Task 39 简报 §1 Step 2 的裁定登记为 ARC-only（而非改脚本"缺目录就跳过"，
+# 那会让工具在 main 上静默通过、失去门禁意义）。
+c22bd231b475bc30e51dc6aa89e2c27ddc8910f9  c22bd231b475bc30e51dc6aa89e2c27ddc8910f9  scripts/check-doc-refs.sh  #  ARC-only  工具（main  无  docs/1-current  布局）；Task  40  消除  locale  依赖后按新  blob  更新登记
+# 以下两份是 `8e968d4` 的**文档收口**（新增 Confidence/Sigma/CI 字段表）。Task 39 同步到 main 的
+# 只有方向① 的代码/注释 hunk，文档面按纪律留在 ARC ⇒ main 的库文档没有这两段字段表。
+# （事实可用 `git show 8e968d4 -- ssam-lib/SSAM-README.md ssam-lib/SSAM-Theory.md` 复核。）
+39b797d2ca725a87f539b1eff053c166826bd352  74ebe96f1dbbdafdd8095245a817373cae41d3b2  ssam-lib/SSAM-README.md  # 方向① 文档收口留在 ARC（Task 39 未把文档 hunk 带进 main）
+d12675a81bb0539b43ccee7b627883c92c248038  702542f300be119544a38bdbf2f130104cabaa9f  ssam-lib/SSAM-Theory.md  # 同上
+
+# ---- 仅注释修正（Task 39 登记，待控制侧裁定是否单独上 main）----
+# `70c65cc`（白皮书订正批次，2026-10-22）把 ScoreFloor 注释从"默认 0.40"改成代码实际的 0.15；
+# 该提交 95% 是 docs/ 白皮书，唯一代码改动就是这一行注释，**不在方向① 的 15 个提交里**。
+# 现登记为 ARC-only 差异；如需 main 的注释也正确，可单条 cherry-pick 该文件的这一 hunk。
+108da55b3e6e01bb4a03eae46ab0542c2bf06573  9e75eec42347b016c58610a6fa12c2f8152603ae  prism-lib/types.go  # 仅 ScoreFloor 注释 0.40 → 0.15（70c65cc）；行为两侧一致（config.go 均 0.15）
+c71576d5d6c0ed03883dea093f090426c8201b08  MISSING  scripts/federation-verify.sh  # T4 联邦验收/配置生成脚本：仅 ARC（依赖 configs/federation 与 30 agent 环境）
+41bae341097bb35a8f9614a5db9ce01d3a8e86a3  MISSING  scripts/gen-agent-configs.sh  # T4 联邦验收/配置生成脚本：仅 ARC（依赖 configs/federation 与 30 agent 环境）
+eeba4ed03739967dff5660d87474cb0e12f5c38a  MISSING  configs/federation/master.ini  # T4 联邦实验配置：仅 ARC
+c3182f84b8b472c3e0cb5c27a707e1bc39a6a1d6  MISSING  configs/federation/nk1.ini  # T4 联邦实验配置：仅 ARC
+8a53b6c98f59606442641e3b422b661b44ffb4ed  MISSING  configs/federation/nk2.ini  # T4 联邦实验配置：仅 ARC
+89b954c23b9752fc60b3f704e163c1d74ac02b01  MISSING  configs/federation/nk3.ini  # T4 联邦实验配置：仅 ARC
+
+0f8a93ce7e6d79f3fc7032e7a9282845d9015263  MISSING  internal/engine/assessor_chain_test.go  #  观测链在  legacy  路径的研究线新测试（main  上不存在）
+7adb8f52d67360a1ec93c1b77ad064163d04f290  MISSING  internal/engine/ssam/edgefactor_chain_test.go  #  观测链在插件路径的研究线新测试（main  上不存在）
+e1f36206ad5873723040b343630c974bdc6355e1  MISSING  internal/kernel/persistence_types_test.go  #  观测链在落盘层的研究线新测试（main  上不存在）
+b7bd641ed381329328137dd4f2422546f42ef22b  MISSING  internal/model/edgefactor_chain_test.go  #  观测链在契约层的研究线新测试（main  上不存在）
+f7c9b2e156dd9a088957c97c9f8e1c34f37ad5c6  MISSING  internal/engine/ssam/task18_collapse_test.go  #  ARC-only（有意差异）：Task  18  合成层双条目折叠的研究线测试（main  上不存在）
+
+# ---- Secure Mode TPM（2026-12-08 从 main 回滚；commit 50aa329 / be4d87d）----
+# main 只做加固/修复，TPM feature 全部留在 ARC。回滚后 main 侧要么没有该文件（MISSING），
+# 要么是 TPM 之前的基线版本；任何一次把 TPM 能力带回 main 都必须先走晋升门禁。
+82bba046079d7e18d07435a688c9db7eb32a940c  c51292030ebb7cc2c43234053cbf032db6a05bb4  api/v1/asscor.pb.go  # attestation/verifier 契约字段：仅 ARC
+f951feefe3e0aa74644692b5beabd8065b2aa8a9  ee1ae95384018ffd326db16bf1f3bec8269f5499  cmd/kernel/main.go  # kernel 启动期 TPM 强制绑定与哈希绑定：仅 ARC
+63cccfe8d49b9842e65aa61e395be6672e6b8d10  bbe1603480c706b8fbe4a29f1755aab08864e086  cmd/kernel/securemode_on.go  # kernel 启动期 TPM 强制绑定与哈希绑定：仅 ARC
+a65ed5e8af0486c98de93b8fefd67536484a1729  da043236ee2d173ec58c7e697b0490aa82c49903  cmd/kernel/securemode_on_test.go  # TPM 相关测试只在 ARC（main 无对应实现）
+3d79e0b14bf1b57111b0d9f99a54ad07b5ea620c  3db2e9a19941b047211c560b3403882972fd3c9b  go.mod  # ARC 侧含 github.com/google/go-tpm 依赖；main 回滚后无此依赖
+c30badf64be2344daf7c708db72b233c313d45f4  172e1abff8daedcc8336f1587bd8e6cf71215e2d  go.sum  # ARC 侧含 github.com/google/go-tpm 依赖；main 回滚后无此依赖
+6e04523b0edfc4a5ab15c1b241014b541fac6f11  1fd80bcd0fa6ebbbd3e1e13242e7b496c0df99ac  internal/agent/agent.go  # agent 侧 TPM 绑定与完整性停机：仅 ARC
+9a52e5b48174533fd00b2278c934cb62b87b6a20  587365687927b2e0dc3ce05ce989ae9fd51f44f9  internal/agent/securemode.go  # agent 侧 TPM 绑定与完整性停机：仅 ARC
+c219a44b5750569f8a12d3d7b44a6ced706c3b22  MISSING  internal/agent/tpm_binding_test.go  # TPM 相关测试只在 ARC（main 无对应实现）
+3d8166939d178b4cfeca08fbb9538d3c95ddf242  MISSING  internal/agent/tpm_testinit_test.go  # TPM 相关测试只在 ARC（main 无对应实现）
+ad33e4cca59c038a7f84347c177d97e2ad34e43e  86a4045c2018476b36648a25551c94cc25745ab9  internal/commander/commander.go  # TPM 能力相关的底座改动：仅 ARC
+11a552a5893abc2899cd9dade4342b32495987c7  fe451b20c59690a569f44e5fdf314953a92bc4fe  internal/comms/services.go  # TPM 能力相关的底座改动：仅 ARC
+c496d87efd4366bae72cc496e4515f53130a325d  3a9c113350b17462c7bc2f84393cae324ee42334  internal/integrity/sign.go  # TPM 能力相关的底座改动：仅 ARC
+2d0c5e74831f6ee6c0abe35c9ef4e48994eb01f6  MISSING  internal/securemode/attestation.go  # TPM 控制器/密钥密封/attestation/verifier：仅 ARC
+81a4bc9423a5db99c5e9dd516047d029092b8f52  MISSING  internal/securemode/attestation_ak_cert.go  # TPM 控制器/密钥密封/attestation/verifier：仅 ARC
+79f1dcbf31ce5d1c79923dc4184e191accca7a2e  MISSING  internal/securemode/attestation_ak_cert_test.go  # TPM 相关测试只在 ARC（main 无对应实现）
+a5a09cd948c852972508461ec3b31fdc068163f7  MISSING  internal/securemode/attestation_policy.go  # TPM 控制器/密钥密封/attestation/verifier：仅 ARC
+6e25b699ca81dd3c00486939ea2af9f1b8c26c66  MISSING  internal/securemode/attestation_policy_sign.go  # TPM 控制器/密钥密封/attestation/verifier：仅 ARC
+8012837665ec6ef3e40c60a529412a5afce04e24  MISSING  internal/securemode/attestation_policy_test.go  # TPM 相关测试只在 ARC（main 无对应实现）
+7a58f21b86ee24f16722932436f89a3708341a25  MISSING  internal/securemode/attestation_registry.go  # TPM 控制器/密钥密封/attestation/verifier：仅 ARC
+62db6e3edd315f5cded2f52cbd834be6a421249a  MISSING  internal/securemode/attestation_registry_test.go  # TPM 相关测试只在 ARC（main 无对应实现）
+6a7bf61ef0301e61b8cd930756aafb8ab1559d9c  MISSING  internal/securemode/attestation_verify.go  # TPM 控制器/密钥密封/attestation/verifier：仅 ARC
+63a957b6db8119a4a8116c5c1ebaebe8abdcc500  472a2949cea2f2d040a5c93cd37fbccaad1d001f  internal/securemode/cli.go  # TPM 控制器/密钥密封/attestation/verifier：仅 ARC
+b0dd5d04b1923599eb133261c36496fd4d8e7338  a8611c5e5544b934fb38626710bcf2ac952fe55b  internal/securemode/controller.go  # TPM 控制器/密钥密封/attestation/verifier：仅 ARC
+133dbfbfbfb95772bc1cf493a31175e4ef03fde4  MISSING  internal/securemode/kernel_binding.go  # TPM 控制器/密钥密封/attestation/verifier：仅 ARC
+d962939fa4eb6d41b264161d368d080e0edf579a  MISSING  internal/securemode/kernel_binding_test.go  # TPM 相关测试只在 ARC（main 无对应实现）
+b7524d88af246fb2c5bec9edade986768960578c  MISSING  internal/securemode/kernel_guard_test.go  # TPM 相关测试只在 ARC（main 无对应实现）
+a4464119c3d54b32f287f68eacdc45fd79197594  MISSING  internal/securemode/key_store.go  # TPM 控制器/密钥密封/attestation/verifier：仅 ARC
+994618c6a4e2beddaf2bb72ae941fee916e5fa5f  MISSING  internal/securemode/key_store_test.go  # TPM 相关测试只在 ARC（main 无对应实现）
+be896c8c66d96a543b86e22692ca63b98607e633  MISSING  internal/securemode/tpm_controller.go  # TPM 控制器/密钥密封/attestation/verifier：仅 ARC
+5ad939b3bea9336e84527f22ee80a38fc815b0be  MISSING  internal/securemode/tpm_controller_test.go  # TPM 相关测试只在 ARC（main 无对应实现）
+be4d8373abfc8606e34908031c4b308029a61ad3  MISSING  internal/securemode/tpm_linux.go  # TPM 控制器/密钥密封/attestation/verifier：仅 ARC
+e2bce917e1ae658de1015b58704e07e7c72386b4  MISSING  internal/securemode/tpm_other.go  # TPM 控制器/密钥密封/attestation/verifier：仅 ARC
+77db1784b2fd02278cf89ff600335730a72c2120  MISSING  internal/securemode/tpm_pcr_linux_test.go  # TPM 相关测试只在 ARC（main 无对应实现）
+53b582201c356b8c8024edc76ba152d56a3048ee  MISSING  internal/securemode/verifier.go  # TPM 控制器/密钥密封/attestation/verifier：仅 ARC
+14cc0bce242a7c7a39be821a59f5f74f12a5cff6  MISSING  internal/securemode/verifier_test.go  # TPM 相关测试只在 ARC（main 无对应实现）
+
+# ---- SRD-DYN（策略硬约束：只在 ARC，main 不得含其代码或文档）----
+e358373298c6492c5ce4ea0eae4d0699c25fc5ea  MISSING  internal/srddyn/acceptance_test.go  # SRD-DYN 研究模块：分支策略禁止进 main
+33205fc087e319355406da55dbdd5f9121f6dfe6  MISSING  internal/srddyn/event.go  # SRD-DYN 研究模块：分支策略禁止进 main
+0452f5bf50132a95ef2e9cc4de13df18d3ab7f68  MISSING  internal/srddyn/filter.go  # SRD-DYN 研究模块：分支策略禁止进 main
+e9dd8c560eebe5ec5c3a861637d7509f40e4e9eb  MISSING  internal/srddyn/filter_test.go  # SRD-DYN 研究模块：分支策略禁止进 main
+e8eeaab006ff82c90b7f75c8b5247b86841c1bb2  MISSING  internal/srddyn/fisher.go  # SRD-DYN 研究模块：分支策略禁止进 main
+7e7b6515e2e703f28e4e35b347175e2829cd8aab  MISSING  internal/srddyn/fisher_test.go  # SRD-DYN 研究模块：分支策略禁止进 main
+cf429c0fe19496f8dffe3106bcd1de6f48b3fc56  MISSING  internal/srddyn/forecast.go  # SRD-DYN 研究模块：分支策略禁止进 main
+bedbce307a4f39219fe105dfe5c47244e4be3bf4  MISSING  internal/srddyn/metrics.go  # SRD-DYN 研究模块：分支策略禁止进 main
+55c43c454be8bd89a334921aed82470cb8305d39  MISSING  internal/srddyn/profile.go  # SRD-DYN 研究模块：分支策略禁止进 main
+f7c9c634ff8a4aea9ae65bca37e5f501cd4cc11f  MISSING  internal/srddyn/profile_test.go  # SRD-DYN 研究模块：分支策略禁止进 main
+17661f9d7e5856e4ee75740d2d0140c44eed1d76  MISSING  internal/srddyn/recover.go  # SRD-DYN 研究模块：分支策略禁止进 main
+f8b7cfcf856023b23cc175cb14e7aa8a196d5952  MISSING  internal/srddyn/recover_test.go  # SRD-DYN 研究模块：分支策略禁止进 main
+3870155362435b6290a0867f2be2f595285ae315  MISSING  internal/srddyn/recover_unknown.go  # SRD-DYN 研究模块：分支策略禁止进 main
+03cce0e236591598d74159ef745dd1685dd31ce3  MISSING  internal/srddyn/sobol.go  # SRD-DYN 研究模块：分支策略禁止进 main
+b1b01532ce2e0cf66e22e13a2d6637eccc39130a  MISSING  internal/srddyn/srddyn.go  # SRD-DYN 研究模块：分支策略禁止进 main
+fbf2f3d0c54be7a2e061bfcc809249e5c29910f1  MISSING  internal/srddyn/srddyn_test.go  # SRD-DYN 研究模块：分支策略禁止进 main
