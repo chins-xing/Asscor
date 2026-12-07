@@ -109,7 +109,8 @@ PASS TestRealTPMKernelBinding   (swtpm)
 - 新增本地 verifier `AttestationPolicy`：固定 AK 公钥哈希 + 期望 PCR 值；`Verify` 先验签/nonce/PCR 摘要，再比对 pinned AK 与参考 PCR。策略可 `Save`/`Load`（0600），并支持 Ed25519 `SignPolicy`/`VerifyPolicySignature`（篡改参考值会失败）。
 - 新增 AK 证书签发/校验：`IssueAKCertificate` 用部署 CA 为 quote AK 签 X.509；`VerifyAKCertificate` 验证链并比对 AK 公钥。
 - 新增本地 AK registry：`Register` 验签后登记 AK 哈希/证书哈希；`Revoke` 标记吊销；`VerifyRegistered` 要求已登记、未吊销、证书匹配；JSON 持久化 0600。
-- 边界：registry 是本地权威，仍没有远端 verifier/参考值分发服务；吊销不会传播到其它部署。
+- 新增 `Verifier`：组合 `AttestationPolicy` + `AKRegistry`，提供 `Verify` 与 `POST /verify` handler（1MiB body）。handler 未做认证，部署必须置于 mTLS/反向代理后。
+- 边界：registry 是本地权威，verifier 只是库/端点原语，仍没有参考值分发/吊销传播。
 
 ## 联邦上报
 
