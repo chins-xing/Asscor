@@ -251,3 +251,59 @@ func (b *tpmBinder) Unseal(blob []byte) ([]byte, error) {
 	}
 	return out, nil
 }
+
+// Attest creates a TPM quote over nonce and the selected PCRs with an
+// ephemeral AK under the SRK. Returned AKPublic must be trusted by a verifier;
+// this function does not claim remote attestation by itself.
+func (b *tpmBinder) Attest(nonce []byte, pcrs []int) (*Attestation, error) {
+	if len(pcrs) == 0 {
+		pcrs = b.pcrs
+	}
+	if len(pcrs) == 0 {
+		pcrs = []int{7, 11, 14}
+	}
+	sel := tpm2.PCRSelection{Hash: tpm2.AlgSHA256, PCRs: pcrs}
+	rwc, err := tpm2.OpenTPM(b.path)
+	if err != nil {
+		return nil, fmt.Errorf("open TPM: %w", err)
+	}
+	defer rwc.Close()
+	primary, _, err := tpm2.CreatePrimary(rwc, tpm2.HandleOwner, tpm2.PCRSelection{}, "", "", srkTemplate)
+	if err != nil {
+		return nil, fmt.Errorf("create primary: %w", err)
+	}
+	defer tpm2.FlushContext(rwc, primary)
+	akTemplate := tpm2.Public{
+		Type:       tpm2.AlgRSA,
+		NameAlg:    tpm2.AlgSHA256,
+		Attributes: tpm2.FlagFixedTPM | tpm2.FlagFixedParent | tpm2.FlagSensitiveDataOrigin | tpm2.FlagUserWithAuth | tpm2.FlagRestricted | tpm2.FlagSign,
+		RSAParameters: &tpm2.RSAParams{
+			KeyBits: 2048,
+			Sign:    &tpm2.SigScheme{Alg: tpm2.AlgRSASSA, Hash: tpm2.AlgSHA256},
+		},
+	}
+	priv, pub, _, _, _, err := tpm2.CreateKey(rwc, primary, tpm2.PCRSelection{}, "", "asscor-ak", akTemplate)
+	if err != nil {
+		return nil, fmt.Errorf("create AK: %w", err)
+	}
+	ak, _, err := tpm2.Load(rwc, primary, "", pub, priv)
+	if err != nil {
+		return nil, fmt.Errorf("load AK: %w", err)
+	}
+	defer tpm2.FlushContext(rwc, ak)
+	quote, sig, err := tpm2.Quote(rwc, ak, "asscor-ak", "", nonce, sel, tpm2.AlgNull)
+	if err != nil {
+		return nil, fmt.Errorf("quote: %w", err)
+	}
+	encoded, err := sig.Encode()
+	if err != nil {
+		return nil, fmt.Errorf("encode quote signature: %w", err)
+	}
+	values, err := tpm2.ReadPCRs(rwc, sel)
+	if err != nil {
+		return nil, fmt.Errorf("read PCRs: %w", err)
+	}
+	return &Attestation{
+		Quote: quote, Signature: encoded, AKPublic: pub, PCRs: values, Nonce: append([]byte(nil), nonce...),
+	}, nil
+}

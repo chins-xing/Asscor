@@ -95,6 +95,17 @@ PASS TestRealTPMKernelBinding   (swtpm)
 - TPM 不可用/解密失败时**不生成新密钥**，签名保持禁用（fail-closed），避免静默换钥。
 - 命令 HMAC 密钥同样接入：`LoadOrCreateTPMStringKey` / `SealTPMStringKey`，旧明文迁移，轮换后重新 seal。未设置 `ASSCOR_TPM_KEYS=1` 时仍保持原文件行为。
 
+## TPM quote evidence（2026-12-07）
+
+- `tpmBinder.Attest(nonce, pcrs)` 在 SRK 下创建临时 AK（restricted signing），对 `nonce` + 选定 PCR 生成 `TPM2_Quote`，返回：
+  - `quote`（TPM2B_ATTEST）
+  - `signature`（TPMT_SIGNATURE）
+  - `ak_public`（TPM2B_PUBLIC）
+  - `pcrs`（PCR 值）
+- 实测（swtpm，PCR 7）：
+  - `TestRealTPMAttestQuote` PASS：quote/signature/AKPublic 非空，PCR 7 长度 32。
+- 边界：这只是 **evidence 生产者**；没有 AK 证书/持久身份、没有 verifier、没有参考值库，不能称为远程证明。AK 每次临时创建，verifier 无法做跨会话身份绑定。
+
 ## 联邦上报
 
 `NodeReport` 增加 `kernel_hash` 与 `integrity_error`，节点上报主 kernel 可见。

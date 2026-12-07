@@ -421,6 +421,12 @@ agent 侧不再只密封临时密码：
 
 限制：停机依赖下一次心跳，不是即时推送；实验室 CT 没有 TPM，不能直接把 agent 换成 `-tags securemode` 二进制。
 
+## 11.5 TPM quote evidence（2026-12-07）
+
+- `tpmBinder.Attest(nonce, pcrs)` 在 SRK 下创建临时 AK，对 nonce + PCR 生成 quote，返回 `quote/signature/ak_public/pcrs`。
+- 已用 swtpm 验证 `TestRealTPMAttestQuote`。
+- **不是远程证明**：AK 是临时的、没有 AK 证书/持久身份，项目内也没有 verifier 和参考值库。该接口只产出 evidence，验证方必须另行建立信任。
+
 ## 11.4 应用密钥 TPM 化（2026-12-07，I-3）
 
 设置 `ASSCOR_TPM_KEYS=1` 后：
