@@ -45,7 +45,7 @@
 |---|---|---|---|---|
 | M-1 | 分支治理 | **已裁定（关闭）** | 历史不改写：已推送的 118 个「同步自」重写副本保留（改写会波及另外 55 个已推送提交）。规则：此后 ARC→main 一律 `cherry-pick -x` 并在提交体写来源提交号，禁止再以「重写副本」方式同步；核对 `git log --format=%s ASSCOR-Research-Core..main` 中「同步自」的条数应不再增长 | 流程裁定，无代码改动 |
 | M-2 | 分支治理 | **已裁定（冻结）** | 154 个迁移前文档保留在 main：批量删除会丢掉未被 ARC 收编的历史引用，而 `check-doc-refs.sh` 对无人引用的旧文件不报红，删除本身无法验证。规则：main 新增文档只进 `1-current`/`2-experiments`/`3-audits`，旧目录不再增改；迁移触发：下一篇需要修订的旧文档随批迁入并同步删除旧副本 | 两分支 `docs` 目录二级计数 |
-| M-3 | 分支治理 | **已修复**（2026-12-08） | 门禁脚本 `scripts/check-main-base-consistency.sh` 与 `scripts/main-base-drift-manifest.txt` 已进 main；登记 77 条（25 条既有 + 52 条新增：36 条 TPM 回滚、16 条 SRD-DYN）。实跑 `=> 黄`（exit 3）：清单外漂移 0、登记失效 0、77 条两侧均与登记一致。同时修掉反向检查把 ARC/main 读反的假红——修复前从 main 工作区跑会报 76 条「登记失效」，现与正向逐条一致 | 正向（ARC 工作区）与反向（main 工作区）两次实跑；`MANIFEST=... bash scripts/check-main-base-consistency.sh` |
+| M-3 | 分支治理 | **已修复**（2026-12-08） | 门禁脚本 `scripts/check-main-base-consistency.sh` 与 `scripts/main-base-drift-manifest.txt` 已进 main；登记 85 条（25 条既有 + 36 条 TPM 回滚 + 16 条 SRD-DYN + 8 条 I-1/I-2/I-4/I-8 修复）。实跑 `=> 黄`（exit 3）：清单外漂移 0、登记失效 0、85 条两侧均与登记一致。同时修掉反向检查把 ARC/main 读反的假红——修复前从 main 工作区跑会报 76 条「登记失效」，现与正向逐条一致 | 正向（ARC 工作区）与反向（main 工作区）两次实跑；`MANIFEST=... bash scripts/check-main-base-consistency.sh` |
 | M-4 | 分支治理 | **已裁定（关闭）** | 与 M-3 同一产物：77 条差异（含本条列出的 5 个文件）已全部在 `scripts/main-base-drift-manifest.txt` 登记，逐条写明「ARC-only / 研究接线」理由；是否晋升改为按 manifest 逐条裁定，不再依赖「没有登记表」的口头状态 | 见 M-3 的实跑证据 |
 
 ## 完成统计
