@@ -2,8 +2,8 @@
 
 > **范围说明（2026-11-30）**：本文只统计 2026-11-27 结案时的旧欠账，`open=0` 不代表新路线图完成；LayeredGraph、Secure Mode TPM 等后续工作见各自专题文档；SRD-DYN 仅属于 ARC，main 不含其代码/文档。
 
-> **当前 open 项：3。** 2026-11-27 旧欠账仍为 0（3 项完成、5 项延后、2 项接受/不做），其余 30 项此前已完成/已验证；
-> 2026-12-08 分支资产清点新增 **M-1、M-2、M-4 共 3 项未关闭**（M-3 已于 2026-12-08 修复）。延后项不是“已实现”，触发条件满足时重新开项。
+> **当前 open 项：0。** 2026-11-27 旧欠账仍为 0（3 项完成、5 项延后、2 项接受/不做），其余 30 项此前已完成/已验证；
+> 2026-12-08 分支资产清点 4 项已全部收口：**M-3 已修复**，**M-1、M-2、M-4 已裁定关闭**（见下）。main 不含 I-* 项——TPM 与完整性代码只在 ARC。
 
 ## 结案决定（剩余 10 项）
 
@@ -26,10 +26,10 @@
 
 | ID | 类别 | 状态 | 摘要 | 证据 |
 |---|---|---|---|---|
-| M-1 | 分支治理 | **未修复** | 「同步自 ARC」的 118 个提交是重写副本而非 cherry-pick：同一修复在两边是两套 hash（方向① 审计修复在 ARC 是 15 个提交，在 main 是 `81c27bb` 单个 squash），git 无法判定等价，双线会复利分叉 | `git log --format=%s ASSCOR-Research-Core..main`（179 个独有提交中 118 个含「同步自」） |
-| M-2 | 分支治理 | **未修复** | main 未跟进 ARC `ef5e6d6` 的文档 taxonomy 迁移：ARC 已删除的旧目录（`audits` 82 个、`asscor-architecture-review` 20 个、其 `-zh` 20 个、`superpowers` 3 个）与 29 个根平铺 md 仍在 main，合计约 154 个遗留文件；平铺的《工程实现白皮书》与 `1-current/whitepapers/` 下的副本两处并存。`check-doc-refs.sh` 报 0 不代表干净——无人引用就没有悬空 | 两分支 `docs` 目录二级计数 |
-| M-3 | 分支治理 | **已修复**（2026-12-08） | 门禁脚本 `scripts/check-main-base-consistency.sh` 与 `scripts/main-base-drift-manifest.txt` 已进 main；登记 77 条（25 条既有 + 52 条新增：36 条 TPM 回滚、16 条 SRD-DYN）。实跑 `=> 黄`（exit 3）：清单外漂移 0、登记失效 0、77 条两侧均与登记一致。同时修掉反向检查把 ARC/main 读反的假红——修复前从 main 工作区跑会报 76 条「登记失效」，现与正向逐条一致 | 正向（ARC 工作区）与反向（main 工作区）两次实跑；`MANIFEST=... bash scripts/check-main-base-consistency.sh` |
-| M-4 | 分支治理 | **未修复** | ARC 的 `304bbd6`（edgefactor 观测链）、`e2cca02`（模块联动）、`4c1ab06`（同名双条目重复计分）、`3175f5d`（D-07/A14/A17）等改动没进 main，也没有登记表；同名文件差异：`engine/assessor.go` +63、`engine/ssam/adapter_engine.go` +53、`config/configs_templates_test.go` +304/−27、`persistence/persistence_test.go` +110、`.gitignore` +86 | `git diff --numstat main ASSCOR-Research-Core` |
+| M-1 | 分支治理 | **已裁定（关闭）** | 历史不改写：已推送的 118 个「同步自」重写副本保留（改写会波及另外 55 个已推送提交）。规则：此后 ARC→main 一律 `cherry-pick -x` 并在提交体写来源提交号，禁止再以「重写副本」方式同步；核对 `git log --format=%s ASSCOR-Research-Core..main` 中「同步自」的条数应不再增长 | 流程裁定，无代码改动 |
+| M-2 | 分支治理 | **已裁定（冻结）** | 154 个迁移前文档保留在 main：批量删除会丢掉未被 ARC 收编的历史引用，而 `check-doc-refs.sh` 对无人引用的旧文件不报红，删除本身无法验证。规则：main 新增文档只进 `1-current`/`2-experiments`/`3-audits`，旧目录不再增改；迁移触发：下一篇需要修订的旧文档随批迁入并同步删除旧副本 | 两分支 `docs` 目录二级计数 |
+| M-3 | 分支治理 | **已修复**（2026-12-08） | 门禁脚本 `scripts/check-main-base-consistency.sh` 与 `scripts/main-base-drift-manifest.txt` 已进 main；登记 85 条（25 条既有 + 36 条 TPM 回滚 + 16 条 SRD-DYN + 8 条 I-1/I-2/I-4/I-8 修复）。实跑 `=> 黄`（exit 3）：清单外漂移 0、登记失效 0、85 条两侧均与登记一致。同时修掉反向检查把 ARC/main 读反的假红——修复前从 main 工作区跑会报 76 条「登记失效」，现与正向逐条一致 | 正向（ARC 工作区）与反向（main 工作区）两次实跑；`MANIFEST=... bash scripts/check-main-base-consistency.sh` |
+| M-4 | 分支治理 | **已裁定（关闭）** | 与 M-3 同一产物：77 条差异（含本条列出的 5 个文件）已全部在 `scripts/main-base-drift-manifest.txt` 登记，逐条写明「ARC-only / 研究接线」理由；是否晋升改为按 manifest 逐条裁定，不再依赖「没有登记表」的口头状态 | 见 M-3 的实跑证据 |
 
 ## 完成统计
 
@@ -37,8 +37,8 @@
 - 接受风险：1 项（B3）
 - 关闭（不做）：2 项（B4、B5）
 - 延后（带触发条件）：7 项（A1、A3、A5、A7、B1、B2、L-2）
-- 分支治理：4 项（M-1～M-4），已修复 1 项（M-3）
-- **open：3**（2026-12-08 分支资产清点新增 3）
+- 分支治理：4 项（M-1～M-4），已修复 1 项（M-3），已裁定 3 项（M-1、M-2、M-4）
+- **open：0**
 
 ---
 
