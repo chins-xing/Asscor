@@ -59,6 +59,7 @@ func VerifyAlgo() bool {
 	digest := computeAlgoDigest()
 	if digest != expectedAlgoDigest {
 		logger.WithComponent("integrity").Error("ALGORITHM INTEGRITY VIOLATION", "expected", expectedAlgoDigest, "actual", digest)
+		SetAlgoViolation(true)
 		return false
 	}
 	return true

@@ -29,6 +29,9 @@ func TestVerifyAlgoDetectsMutation(t *testing.T) {
 	if !VerifyAlgo() {
 		t.Fatal("precondition: clean constants must verify")
 	}
+	// The violation is sticky by design (audit I-4: a flagged kernel must stop
+	// signing), so this test owns clearing it once the mutation is undone.
+	defer SetAlgoViolation(false)
 
 	// Mutate the last domain weight in place. DefaultWeights is a package
 	// slice whose backing array we can touch; this simulates runtime memory

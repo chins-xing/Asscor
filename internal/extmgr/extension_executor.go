@@ -159,6 +159,14 @@ func (e *ExtensionExecutor) Execute(ctx context.Context, spec ExtensionSpec, arg
 		return nil, fmt.Errorf("command %s is not in the execution whitelist", binary)
 	}
 
+	// Audit I-8: do not let an http(s) source reach execution unverified when
+	// the spec carries no checksum.
+	if spec.Source.Checksum == "" {
+		switch spec.Source.Type {
+		case "http", "https":
+			return nil, fmt.Errorf("binary integrity check failed: http(s) source %q has no sha256 checksum", spec.ID)
+		}
+	}
 	if err := verifyBinaryChecksum(binary, spec.Source.Checksum); err != nil {
 		return nil, fmt.Errorf("binary integrity check failed: %w", err)
 	}

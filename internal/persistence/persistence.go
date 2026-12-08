@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/chins-xing/asscor/internal/config"
+	"github.com/chins-xing/asscor/internal/integrity"
 	"github.com/chins-xing/asscor/internal/logger"
 	"github.com/chins-xing/asscor/internal/model"
 	"github.com/chins-xing/asscor/internal/version"
@@ -333,6 +334,17 @@ func (m *Module) WriteDashboardReport(report *kernel.DashboardReport) error {
 	data, err := json.Marshal(report)
 	if err != nil {
 		return fmt.Errorf("dashboard marshal: %w", err)
+	}
+	// Sign the canonical document before it lands on disk (audit I-1). The
+	// signature is computed over the JSON with the member removed, so it stays
+	// valid after the signature itself is written back in.
+	if sig := integrity.GetSigner().SignJSON(data); sig != "" {
+		report.Signature = sig
+		if signed, err := json.Marshal(report); err == nil {
+			data = signed
+		} else {
+			return fmt.Errorf("dashboard re-marshal: %w", err)
+		}
 	}
 
 	path := filepath.Join(m.dataDir, "latest-assessment.json")

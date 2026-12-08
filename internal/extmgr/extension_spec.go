@@ -319,6 +319,14 @@ func (s ExtensionSpec) Validate() error {
 
 func (s ExtensionSpec) VerifyIntegrity(data []byte) error {
 	if s.Source.Checksum == "" {
+		// Audit I-8: an empty checksum used to make install-time verification
+		// a silent no-op. Validation already rejects this for http(s) (H-3),
+		// but the install path can be reached with a spec that skipped
+		// validation — fail closed at the byte-verification boundary too.
+		switch s.Source.Type {
+		case "http", "https":
+			return fmt.Errorf("extension source %q: http(s) sources require an explicit sha256 checksum", s.Source.URL)
+		}
 		return nil
 	}
 	parts := strings.SplitN(s.Source.Checksum, ":", 2)

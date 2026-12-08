@@ -104,3 +104,36 @@ func TestSanitizeMode(t *testing.T) {
 		})
 	}
 }
+
+// TestVerifyIntegrityRejectsUnchecksummedRemoteSource covers audit I-8: with
+// no checksum, install-time byte verification was a silent no-op for every
+// source type. http(s) must now fail closed at that boundary too, so a spec
+// that bypassed Validate cannot install an unverified artifact.
+func TestVerifyIntegrityRejectsUnchecksummedRemoteSource(t *testing.T) {
+	cases := []struct {
+		name    string
+		typ     string
+		data    []byte
+		wantErr bool
+	}{
+		{"http without checksum must fail closed", "http", []byte("payload"), true},
+		{"https without checksum must fail closed", "https", []byte("payload"), true},
+		{"git without checksum still allowed (pinned via Commit)", "git", []byte("payload"), false},
+		{"local without checksum still allowed", "local", []byte("payload"), false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			spec := ExtensionSpec{
+				ID:     "test-ext",
+				Source: SourceSpec{URL: "https://example.com/ext.zip", Type: tc.typ},
+			}
+			err := spec.VerifyIntegrity(tc.data)
+			if tc.wantErr && err == nil {
+				t.Error("expected an error, got nil (verification was skipped)")
+			}
+			if !tc.wantErr && err != nil {
+				t.Errorf("unexpected error: %v", err)
+			}
+		})
+	}
+}

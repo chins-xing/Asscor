@@ -6,6 +6,7 @@ var (
 	signingEnabled    int32 = 1
 	algoVerifyEnabled int32 = 1
 	antiDebugEnabled  int32
+	algoViolated      int32
 )
 
 // EnableSigning toggles HMAC signing of assessment results.
@@ -36,6 +37,23 @@ func EnableAlgoVerify(on bool) {
 // IsAlgoVerifyEnabled returns whether algorithm integrity verification is active.
 func IsAlgoVerifyEnabled() bool {
 	return atomic.LoadInt32(&algoVerifyEnabled) == 1
+}
+
+// SetAlgoViolation records that the SSAM/Prism calibration constants diverged
+// from the frozen baseline. While set, assessment results are not signed
+// (audit I-4: a violation used to be a log line only, so a tampered kernel
+// kept emitting perfectly valid signatures).
+func SetAlgoViolation(v bool) {
+	if v {
+		atomic.StoreInt32(&algoViolated, 1)
+	} else {
+		atomic.StoreInt32(&algoViolated, 0)
+	}
+}
+
+// AlgoViolated reports whether an algorithm integrity violation was recorded.
+func AlgoViolated() bool {
+	return atomic.LoadInt32(&algoViolated) == 1
 }
 
 // EnableAntiDebug toggles the anti-debug self-check on Linux.

@@ -114,6 +114,106 @@ func TestIsDebugged_Stub(t *testing.T) {
 	_ = IsDebugged() // must not panic on any platform
 }
 
+// Audit I-2: the signature must cover per-check evidence, not just len(Checks).
+func TestSigner_CoversCheckDetails(t *testing.T) {
+	EnableSigning(true)
+	s := GetSigner()
+	base := func() *model.AssessmentResult {
+		return &model.AssessmentResult{
+			HostID: "h", FinalScore: 80,
+			Checks: []model.CheckResult{
+				{CheckID: "OT-001", Domain: "operation_trust", Passed: true, Delta: 10, Detail: "ok"},
+				{CheckID: "OT-002", Domain: "operation_trust", Passed: false, Delta: -5, Detail: "fail"},
+			},
+		}
+	}
+
+	fresh := base()
+	s.Sign(fresh)
+	if !s.Verify(fresh) {
+		t.Fatal("freshly signed result must verify")
+	}
+
+	cases := map[string]func(*model.AssessmentResult){
+		"detail":  func(x *model.AssessmentResult) { x.Checks[0].Detail = "rewritten" },
+		"passed":  func(x *model.AssessmentResult) { x.Checks[1].Passed = true },
+		"delta":   func(x *model.AssessmentResult) { x.Checks[1].Delta = 0 },
+		"checkid": func(x *model.AssessmentResult) { x.Checks[0].CheckID = "OT-999" },
+		"domain":  func(x *model.AssessmentResult) { x.Checks[0].Domain = "resilience" },
+		"order": func(x *model.AssessmentResult) {
+			x.Checks[0], x.Checks[1] = x.Checks[1], x.Checks[0]
+		},
+	}
+	for name, mutate := range cases {
+		x := base()
+		s.Sign(x)
+		mutate(x)
+		if s.Verify(x) {
+			t.Fatalf("Verify must fail after mutating %s", name)
+		}
+	}
+}
+
+// Audit I-1: JSON documents (latest-assessment.json) must be signable and
+// tamper-evident.
+func TestSignJSON_RoundTripAndTamper(t *testing.T) {
+	EnableSigning(true)
+	doc := []byte(`{"host_id":"h1","final_score":87.5,"acceptable":true}`)
+	sig := GetSigner().SignJSON(doc)
+	if sig == "" {
+		t.Fatal("expected a non-empty signature")
+	}
+
+	withSig := []byte(`{"host_id":"h1","final_score":87.5,"acceptable":true,"signature":"` + sig + `"}`)
+	if err := VerifyDocument(withSig); err != nil {
+		t.Fatalf("VerifyDocument on signed document: %v", err)
+	}
+
+	// Canonical JSON: member order must not affect the verdict.
+	reordered := []byte(`{"signature":"` + sig + `","acceptable":true,"final_score":87.5,"host_id":"h1"}`)
+	if err := VerifyDocument(reordered); err != nil {
+		t.Fatalf("member order must not matter: %v", err)
+	}
+
+	tampered := []byte(`{"host_id":"h1","final_score":99.0,"acceptable":true,"signature":"` + sig + `"}`)
+	if err := VerifyDocument(tampered); err == nil {
+		t.Fatal("tampered document must not verify")
+	}
+
+	if err := VerifyDocument(doc); err == nil {
+		t.Fatal("unsigned document must fail closed")
+	}
+}
+
+// Audit I-4: an algorithm integrity violation must suppress signatures, not
+// merely log.
+func TestAlgoViolationSuppressesSignature(t *testing.T) {
+	EnableSigning(true)
+	SetAlgoViolation(false)
+	s := GetSigner()
+
+	r := &model.AssessmentResult{HostID: "h", FinalScore: 90, Checks: []model.CheckResult{{CheckID: "c"}}}
+	s.Sign(r)
+	if r.Signature == "" {
+		t.Fatal("baseline: expected a signature before the violation")
+	}
+
+	SetAlgoViolation(true)
+	defer SetAlgoViolation(false)
+
+	r2 := &model.AssessmentResult{HostID: "h", FinalScore: 90, Checks: []model.CheckResult{{CheckID: "c"}}}
+	s.Sign(r2)
+	if r2.Signature != "" {
+		t.Fatal("Sign must refuse while an algorithm violation is recorded")
+	}
+	if got := s.SignJSON([]byte(`{"a":1}`)); got != "" {
+		t.Fatal("SignJSON must refuse while an algorithm violation is recorded")
+	}
+	if !AlgoViolated() {
+		t.Fatal("AlgoViolated should report the recorded violation")
+	}
+}
+
 func TestMain(m *testing.M) {
 	os.Remove("certs/ASSCOR-assessment-key")
 	code := m.Run()
