@@ -171,3 +171,8 @@ ba991b13d431f36061adab8212e613fda5030336  54431383688971fa6d688d8f46675c6f068e2b
 ea33c4e8b6b5fd4d86e3cece73a063d5c06f58e2  e4843b854011edcdc6b50052a7c5f83a3c333c53  internal/integrity/config.go  # 完整性修复（2026-12-08）仅 ARC
 06cabac3c66ee05a7f7b1cd13ceb712605672385  30f49b2721f150d15dab3e945bddb736a883480b  internal/integrity/integrity_test.go  # 完整性修复（2026-12-08）仅 ARC
 6085940172ab2f4ada8287f904913c20e58a303a  6703208ad3dfcf80c1778155f6a40def905bf12c  internal/integrity/stub_off.go  # 完整性修复（2026-12-08）仅 ARC
+
+# ---- TPM 回滚补登记（2026-12-08）：联邦快照的 kernel binding 上报 ----
+# 这两处此前落在门禁底座集合之外（BASE 未含 extensions/），2026-12-08 扩展集合后补登记。
+8af82631f807fde209609f82c89f374fb16957ac  1bcd0db2052991e5530d59a6aa68edce45a810d8  extensions/federation/snapshot.go  # TPM 回滚：联邦快照上报 kernel binding 哈希/校验结果（仅 ARC 有 securemode.Controller.KernelBindingHash）
+c1516f98b597c2121c112d3dbbfabd89eef22336  2f2980d463e505dd0d9e80ce05a015db16df0647  extensions/federation/types.go  # TPM 回滚：联邦快照上报 kernel binding 哈希/校验结果（仅 ARC 有 securemode.Controller.KernelBindingHash）

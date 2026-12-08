@@ -65,7 +65,8 @@ esac
 
 BASE=(
   api pluginsdk optional deploy scripts
-  cmd/agent cmd/asscor cmd/kernel
+  cmd
+  extensions
   internal
   configs
   ssam-lib prism-lib
@@ -80,6 +81,7 @@ EXCL=(
   ':!internal/engagement' ':!internal/predictor'
   ':!cmd/edgescen' ':!cmd/edgecompare' ':!cmd/exprunner'
   ':!cmd/decoyd' ':!cmd/tracecheck'
+  ':!cmd/fevauc' ':!cmd/srdbench' ':!cmd/srdroc'
   ':!configs/edgeexp'
   # 本套判据**自己**（检查脚本 + 它的输入清单）不是"底座"，而是研究线的分支治理工具
   # —— 两分支共有但内容不同的清单不适用于它们，它们是**只在 ARC 侧存在**的新文件。
