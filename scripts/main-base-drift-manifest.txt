@@ -38,7 +38,7 @@ a8a20b5ea3fc2b3d9360e21e21843cf9fff8174a  4aca79a18fc6d3089f94b015ee98ddcb5fc7be
 0f157c806835eb8d632a271367034896d99e3a71  31f3db0e10161f1f39ef646823c5ddbfb10fd9fe  internal/engine/ssam/adapter_engine.go  # 插件路径的合成策略钩子回填观测链；main 侧已随 Task 39 带入 SetAcceptByLowerBound（ARC 版只多观测链）
 ca50557000643e66a46d1cbfdf31cac742b08808  ffeb423620cb8f24fa3a6de0a59d28b5ad745403  internal/engine/ssam/edgefactor.go  # ARC-only（有意差异）：`activationsFromResults` 返回前调 `edgefactor.CollapseToFactors`（Task 18 合成层双条目折叠）；这是研究线 V/G/C 装配钩子，main 的产品路径不装载 V/G/C ⇒ 不移植
 5361bbe362214a5af2e1df5394066a9d110c0acc  fd0a385660b1e5c5140d7160ffa7d0f2b50b567b  internal/kernel/persistence_types.go  # 落盘结构增 additive 字段 EdgeFactorChain
-5963cfc807f6b1627c167a30da9c42bc413460b4  8d0b76ab7f7eae14fb388569b8fac88a0bc262d4  internal/persistence/persistence.go # MAIN 侧有意差异（EdgeFactorChain 研究线字段）+ 双侧补 Dependencies(heartbeat)
+9b48d7408df62efd0644b9ccd5de5160d689edfb  d940ca4208c421ca40528a1e10c9ff37d487d3f4  internal/persistence/persistence.go # MAIN 侧有意差异（EdgeFactorChain 研究线字段）+ 双侧补 Dependencies(heartbeat)；ARC 侧另有 I-9 链与 I-1 签名
 
 # ---- 已上 main（2026-10-22，用户批准）：两条产品修复已 cherry-pick 落地，此后不再登记 ----
 #   `cb14060` + `03db60b`（ARC）→ main `6ba127c` + `0a0e346`（`aef84de..0a0e346`）。
@@ -48,7 +48,7 @@ ca50557000643e66a46d1cbfdf31cac742b08808  ffeb423620cb8f24fa3a6de0a59d28b5ad7454
 #   `TestOT001DetailIsDeterministic` / `TestOT001DetailFormatUnchanged` 各 `-count=20` 全 PASS。
 
 # ---- 研究线的测试（在底座路径内，但属研究接线的测试）----
-05630b7943f29c3aefeed7f54ca2403d1e1ce39d  56829bd2f8f3f00d3384574a1c4e275ebc028834  internal/persistence/persistence_test.go  # 观测链落盘的往返测试（ARC 版多研究线断言）
+2af9996bf40f4e1f244f63f7da13a0bcf952a967  b334048d28d5e3a2e63bfbab077be4aaca4a3eda  internal/persistence/persistence_test.go  # 观测链落盘的往返测试（ARC 版多研究线断言）
 a3663a4de25389daf6e9d6b028bd8c98220f112e  6cd6894cfdfbc8b539005a90572b9c471020581b  internal/config/configs_templates_test.go  # ARC 版多 4 条读研究线契约（configs/edgeexp/、lunwen/）的用例
 
 # ---- 构建面（研究线目标只在 ARC 上构建/测试）----
@@ -129,6 +129,8 @@ a5a09cd948c852972508461ec3b31fdc068163f7  MISSING  internal/securemode/attestati
 62db6e3edd315f5cded2f52cbd834be6a421249a  MISSING  internal/securemode/attestation_registry_test.go  # TPM 相关测试只在 ARC（main 无对应实现）
 6a7bf61ef0301e61b8cd930756aafb8ab1559d9c  MISSING  internal/securemode/attestation_verify.go  # TPM 控制器/密钥密封/attestation/verifier：仅 ARC
 63a957b6db8119a4a8116c5c1ebaebe8abdcc500  472a2949cea2f2d040a5c93cd37fbccaad1d001f  internal/securemode/cli.go  # TPM 控制器/密钥密封/attestation/verifier：仅 ARC
+f1d118647881f68e598f82f8104bad29ca1bb954  76fa84501919c85501bad87b620226bbe1c0e43e  internal/securemode/state.go  # U-59：syncFile 可注入（ARC 侧），main 保留原实现
+cd33caac7be05b8dfd326b1b41f911f2aef150f9  330103ed511b915694442dc027767d8ff1de8754  internal/securemode/vault_test.go  # U-59：故障注入用例（依赖 ARC 侧 fsync-first 实现）
 b0dd5d04b1923599eb133261c36496fd4d8e7338  a8611c5e5544b934fb38626710bcf2ac952fe55b  internal/securemode/controller.go  # TPM 控制器/密钥密封/attestation/verifier：仅 ARC
 133dbfbfbfb95772bc1cf493a31175e4ef03fde4  MISSING  internal/securemode/kernel_binding.go  # TPM 控制器/密钥密封/attestation/verifier：仅 ARC
 d962939fa4eb6d41b264161d368d080e0edf579a  MISSING  internal/securemode/kernel_binding_test.go  # TPM 相关测试只在 ARC（main 无对应实现）
