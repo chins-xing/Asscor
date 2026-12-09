@@ -2,9 +2,10 @@
 
 > **范围说明（2026-11-30）**：本文只统计 2026-11-27 结案时的旧欠账，`open=0` 不代表新路线图完成；LayeredGraph、Secure Mode TPM 等后续工作见各自专题文档；SRD-DYN 仅属于 ARC，main 不含其代码/文档。
 
-> **当前 open 项：4。** 2026-11-27 旧欠账仍为 0（3 项完成、5 项延后、2 项接受/不做），其余 30 项此前已完成/已验证；
+> **当前 open 项：12。** 2026-11-27 旧欠账仍为 0（3 项完成、5 项延后、2 项接受/不做），其余 30 项此前已完成/已验证；
 > 2026-12-08 分支资产清点 4 项已全部收口：**M-3 已修复**，**M-1、M-2、M-4 已裁定关闭**（见下）。main 不含 I-* 项——TPM 与完整性代码只在 ARC。
 > 2026-12-08 架构依赖与文档一致性新增 **R-1～R-4 共 4 项未关闭**。
+> 2026-12-09 dl360gen9 现网审计新增 **O-1～O-8 共 8 项未关闭**。
 
 ## 结案决定（剩余 10 项）
 
@@ -43,6 +44,23 @@
 | R-3 | 文档 | **未修复** | 白皮书差距表 4 条已与代码不符且未回写：CTI「完全 stub」→ `internal/cti/cti.go:227` 已有真实 `http.Client` + `client.Do`；Archival「完全未实现」→ `internal/persistence/persistence.go:606` tar+gzip；SIEM outbound「完全未实现」→ `internal/kernel/siem_push.go`；Federation「未实现」→ 已随扩展落地 | 逐条见左列代码位置 |
 | R-4 | 文档 | **未修复** | 债务清单两条仍成立但未登记进本清单：`.gitattributes` 只覆盖 `*.sh`，Go 行尾策略仍待定案；L2 冷存储 SQLite 仍未实现（全仓无 sqlite 依赖） | `.gitattributes` 现状；`git grep -rl sqlite -- *.go go.mod` |
 
+## 2026-12-09 dl360gen9 现网审计（新增）
+
+审计对象：VM910 `asc-kernel-vm`（192.168.30.50）+ 节点 CT930–932（192.168.30.71–73）+ 30 个 agent CT940–969。现网跑的是 ARC 构建，但这些部署缺陷对任何产线部署同样成立。全部为只读观测。
+
+| ID | 类别 | 状态 | 摘要 | 证据 |
+|---|---|---|---|---|
+| O-1 | 部署 | **未修复** | 联邦从未运行：全拓扑 **0 个 `:5099` 监听、0 个 `federation-mod` 进程**；CT930/931/932 各自跑独立 kernel（各监听 `:50051`），不是 master/nodes 联邦形态 | `ss -lntp \| grep 5099`（空） |
+| O-2 | 部署 | **未修复** | 两条互不相通的评估集群：VM910 服务 10 个目标，今日 1430 条；CT930–932 服务 30 个 `asc-agt-nk*`。数据各留本机 `/data`，无汇总层 | `/data/assessments-20261209.jsonl` 主机去重 10 |
+| O-3 | 部署 | **未修复** | systemd `ExecStart` 指向不存在的 `kernel.ini`（仅 `kernel.ini.enc`）。Secure Mode run 生效，但 unit 与盘面不一致，重启依赖解密链路 | `systemctl cat asscor-kernel.service` |
+| O-4 | 安全 | **未修复** | 当前 run 的 `latest-assessment.json` 无 `signature` 字段；旧 run 日志曾显示 `integrity_sign=true`。签名在当前实例未生效 | `grep -c '"signature"' /data/latest-assessment.json` = 0 |
+| O-5 | 运维 | **未修复** | `/var/log/asscor-kernel.log` 单文件 322 MB，含 NUL 段，`StandardOutput=append:` 无轮转 | `ls -la /var/log/asscor-kernel.log` |
+| O-6 | 数据 | **未修复** | `/data/agents-*.jsonl` 自 `20261207` 断档，心跳仍在处理，注册/超时事件不再落盘 | `ls -lt /data/agents-*.jsonl` |
+| O-7 | 运维 | **未修复** | SIEM 出站 `wazuh.internal` DNS 解析失败，每轮评估触发 | 日志 `component=siem` |
+| O-8 | 文档 | **未修复** | 数据目录与实际不符：`~/asscor/data` 空壳，真实数据在 `/data`，Secure Mode 状态在 `/var/lib/asscor` | 三处 `ls -la` 对照 |
+
+> 观测基线（非缺陷）：今日 `assessments` 末尾字节 `0x0a`、最后一条完整；60 MB/天。路线图 3.4/3.5 的缓冲丢失风险尚未在现网复现。
+
 ## 完成统计
 
 - 已完成 / 已验证：**33 项**
@@ -51,7 +69,8 @@
 - 延后（带触发条件）：7 项（A1、A3、A5、A7、B1、B2、L-2）
 - 分支治理：4 项（M-1～M-4），已修复 1 项（M-3），已裁定 3 项（M-1、M-2、M-4）
 - 架构与文档新增：4 项（R-1～R-4），均未修复
-- **open：4**（R-1～R-4）
+- 现网审计新增：8 项（O-1～O-8），均未修复
+- **open：12**（R-1～R-4 + O-1～O-8）
 
 ---
 
