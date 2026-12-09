@@ -3,9 +3,11 @@ package cli
 import (
 	"context"
 	"encoding/gob"
+	"fmt"
 	"io"
 	"net"
 	"os"
+	"time"
 
 	"github.com/chins-xing/asscor/internal/logger"
 )
@@ -39,10 +41,9 @@ func (m *CLIModule) serveCLI(ctx context.Context) {
 		sockPath = m.socketPath
 	}
 
-	os.Remove(sockPath)
-	ln, err := net.Listen("unix", sockPath)
+	ln, err := listenSocket(sockPath)
 	if err != nil {
-		logger.WithComponent("cli").Error("cannot listen on unix socket", "path", sockPath, "error", err)
+		logger.WithComponent("cli").Error("cannot serve CLI socket", "path", sockPath, "error", err)
 		return
 	}
 	defer ln.Close()
@@ -87,6 +88,19 @@ func (m *CLIModule) serveCLI(ctx context.Context) {
 		}
 		go session.handle()
 	}
+}
+
+// listenSocket binds the CLI unix socket. It refuses to replace a socket that
+// another kernel is actively serving: unlinking a live listener silently
+// redirects every CLI client to the newcomer and leaves the previous kernel
+// unreachable. Only a stale socket (nothing listening) is removed.
+func listenSocket(sockPath string) (net.Listener, error) {
+	if conn, err := net.DialTimeout("unix", sockPath, 200*time.Millisecond); err == nil {
+		conn.Close()
+		return nil, fmt.Errorf("CLI socket %s is already served by another process", sockPath)
+	}
+	os.Remove(sockPath)
+	return net.Listen("unix", sockPath)
 }
 
 func (s *cliSession) handle() {
