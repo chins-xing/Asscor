@@ -14,8 +14,10 @@ package srddyn
 func LegacyParams() Params { return DefaultParams() }
 
 // ParamsA 只重标"事件 → 债务 → 压制"这条链路：
-//   Gamma 0.5 → 0.05（降低单次事件对态势的即时冲击）
-//   Delta 0.02 → 0.5（债务半衰期从 ~35 个时间单位降到 ~1.4）
+//
+//	Gamma 0.5 → 0.05（降低单次事件对态势的即时冲击）
+//	Delta 0.02 → 0.5（债务半衰期从 ~35 个时间单位降到 ~1.4）
+//
 // 方程结构不变，仍然是原来的四维漂移。
 func ParamsA() Params {
 	p := DefaultParams()
@@ -25,8 +27,10 @@ func ParamsA() Params {
 }
 
 // ParamsB 在 A 的基础上进一步软化塌缩并加快恢复：
-//   Eta 0.2 → 0.05（塌缩正反馈 η·h·d 减弱）
-//   Rho 0.05 → 0.15（自愈速率提高三倍）
+//
+//	Eta 0.2 → 0.05（塌缩正反馈 η·h·d 减弱）
+//	Rho 0.05 → 0.15（自愈速率提高三倍）
+//
 // 目标是把折叠点推到 u ≈ 0.5 量级，同时缩短撤压后的恢复时间。
 func ParamsB() Params {
 	p := ParamsA()

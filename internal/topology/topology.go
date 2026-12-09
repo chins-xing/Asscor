@@ -19,12 +19,12 @@ import (
 // 类型定义已移到 internal/topology/topotypes（审查 R-1：避免微内核为了
 // 声明接口而 import 整个拓扑实现包）。此处保留别名，既有引用无需改动。
 type (
-	TopoEventType = topotypes.TopoEventType
-	TopoNode      = topotypes.TopoNode
-	TopoLink      = topotypes.TopoLink
+	TopoEventType  = topotypes.TopoEventType
+	TopoNode       = topotypes.TopoNode
+	TopoLink       = topotypes.TopoLink
 	TopoPolicyRule = topotypes.TopoPolicyRule
-	TopoEdge      = topotypes.TopoEdge
-	TopoEvent     = topotypes.TopoEvent
+	TopoEdge       = topotypes.TopoEdge
+	TopoEvent      = topotypes.TopoEvent
 )
 
 const (
