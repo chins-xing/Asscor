@@ -1,0 +1,11 @@
+[Unit]
+Description=Hourly ASSCOR kernel log rotation check
+Documentation=deploy/logrotate/asscor-logrotate.sh
+
+[Timer]
+OnBootSec=10min
+OnUnitActiveSec=1h
+Persistent=true
+
+[Install]
+WantedBy=timers.target

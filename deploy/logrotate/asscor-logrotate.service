@@ -1,0 +1,7 @@
+[Unit]
+Description=ASSCOR kernel log rotation (copytruncate)
+Documentation=deploy/logrotate/asscor-logrotate.sh
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/asscor-logrotate.sh

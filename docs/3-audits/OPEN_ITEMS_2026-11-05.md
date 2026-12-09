@@ -2,7 +2,7 @@
 
 > **范围说明（2026-11-30）**：本文只统计 2026-11-27 结案时的旧欠账，`open=0` 不代表新路线图完成；LayeredGraph、Secure Mode TPM 等后续工作见各自专题文档；SRD-DYN 仅属于 ARC，main 不含其代码/文档。
 
-> **当前 open 项：10。** 2026-11-27 旧欠账仍为 0（3 项完成、5 项延后、2 项接受/不做），其余 30 项此前已完成/已验证；
+> **当前 open 项：9。** 2026-11-27 旧欠账仍为 0（3 项完成、5 项延后、2 项接受/不做），其余 30 项此前已完成/已验证；
 > 2026-12-08 分支资产清点 4 项已全部收口：**M-3 已修复**，**M-1、M-2、M-4 已裁定关闭**（见下）。main 不含 I-* 项——TPM 与完整性代码只在 ARC。
 > 2026-12-08 架构依赖与文档一致性新增 **R-1～R-4 共 4 项未关闭**。
 > 2026-12-09 dl360gen9 现网审计新增 **O-1～O-8 共 8 项未关闭**。
@@ -54,7 +54,7 @@
 | O-2 | 部署 | **未修复** | 两条互不相通的评估集群：VM910 服务 10 个目标，今日 1430 条；CT930–932 服务 30 个 `asc-agt-nk*`。数据各留本机 `/data`，无汇总层 | `/data/assessments-20261209.jsonl` 主机去重 10 |
 | O-3 | 部署 | **未修复** | systemd `ExecStart` 指向不存在的 `kernel.ini`（仅 `kernel.ini.enc`）。Secure Mode run 生效，但 unit 与盘面不一致，重启依赖解密链路 | `systemctl cat asscor-kernel.service` |
 | O-4 | 安全 | **未修复** | 当前 run 的 `latest-assessment.json` 无 `signature` 字段；旧 run 日志曾显示 `integrity_sign=true`。签名在当前实例未生效 | `grep -c '"signature"' /data/latest-assessment.json` = 0 |
-| O-5 | 运维 | **未修复** | `/var/log/asscor-kernel.log` 单文件 322 MB，含 NUL 段，`StandardOutput=append:` 无轮转 | `ls -la /var/log/asscor-kernel.log` |
+| O-5 | 运维 | **已修复**（2026-12-10） | 改用自带 systemd timer 做 copytruncate 轮转（VM910 无 logrotate、无外网）：`deploy/logrotate/asscor-logrotate.{sh,service,timer}`，阈值 256 MiB、保留 5 份。实测把 327,624,876 字节轮转为 `.1.gz`（18.3 MB），当前文件归零后 kernel 继续写入 | `systemctl list-timers asscor-logrotate.timer`；`ls -la /var/log/asscor-kernel.log*` |
 | O-6 | 数据 | **已关闭（误报）** | `agents-*.jsonl` 只在 agent **注册/超时**时写。最后一条 `agent registered` 停在 `2026-12-07T04:37:19Z`，此后无注册也无超时（30 个 agent 一直在线）⇒ 事件流为空属正常，不是丢数据 | `tail -c 60M /var/log/asscor-kernel.log` + `grep "agent registered"`；`grep "agent timeout"` 无输出 |
 | O-7 | 运维 | **未修复** | SIEM 出站 `wazuh.internal` DNS 解析失败，每轮评估触发 | 日志 `component=siem` |
 | O-8 | 文档 | **未修复** | 数据目录与实际不符：`~/asscor/data` 空壳，真实数据在 `/data`，Secure Mode 状态在 `/var/lib/asscor` | 三处 `ls -la` 对照 |
@@ -71,7 +71,7 @@
 - 架构与文档新增：4 项（R-1～R-4），均未修复
 - 现网审计新增：8 项（O-1～O-8），均未修复
 - 2026-12-10 关闭：R-3（文档失据已回写）、O-6（误报，事件流为空属正常）
-- **open：10**（R-1、R-2、R-4 + O-1～O-5、O-7、O-8）
+- **open：9**（R-1、R-2、R-4 + O-1～O-4、O-7、O-8）
 
 ---
 
