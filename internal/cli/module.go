@@ -551,8 +551,10 @@ type CLIModule struct {
 
 func NewCLIModule() *CLIModule {
 	return &CLIModule{
-		done:       make(chan struct{}),
-		socketPath: defaultSocketPath,
+		done: make(chan struct{}),
+		// socketPath 留空：由 socketPath() 决定（ASSCOR_CLI_SOCKET 覆盖默认
+		// 路径）。以前在这里写死默认值，使 serveCLI 的“m.socketPath 优先”
+		// 分支永远命中，环境变量成了死配置（U-62）。
 	}
 }
 

@@ -1,7 +1,7 @@
 # ASSCOR 总路线图（2026-12-10）
 
 > **基线**：`ASSCOR-Research-Core` @ `f488b43`、`main` @ `ffeba87`。
-> **来源**（三份合并，去重后 60 项；2026-12-10 实验室实测新增 U-61，共 61 项）：
+> **来源**（三份合并，去重后 60 项；2026-12-10 实验室实测新增 U-61、U-62，共 62 项）：
 > 1. [OPEN_ITEMS_2026-11-05.md](../../3-audits/OPEN_ITEMS_2026-11-05.md) —— 项目自己的未完成项清单（ARC 13 条未关闭 / main 6 条）；
 > 2. 《ASSCOR 工程审查与整改路线图》（2026-12-09，代码快照审查）—— 已逐条核对过，见 [SRD_DYN_DATASET_VALIDATION_2026-12-10.md](../../3-audits/SRD_DYN_DATASET_VALIDATION_2026-12-10.md) 的口径；
 > 3. 《ASSCOR 项目现存问题审查报告》（2026-12-10，本次）—— P0～P2 共 30 余条。
@@ -54,7 +54,7 @@
 |---|---|---|---|---|---|
 | U-17 | §6.1 / O-1 | Federation 从未实际运行（无 5099、无 federation-mod） | 已核实 | 多节点可复现部署；节点发现/身份/汇总/退出重入全部有运行证据 | 待决策 |
 | U-18 | §6.1 / O-2 | 两条互不相通的评估集群（VM910 vs CT930-932），数据不汇总 | 已核实 | 明确"单机多实例"还是"联邦"，二选一后消除歧义 | 待决策 |
-| U-19 | §6.2 / O-4 | 签名器未初始化 + 线上二进制无 I-1 | 已定位并直接取证（2026-12-10）：`/data/latest-assessment.json` **无 `signature` 键**（`config` 为 `integrity_sign=true`）；线上 kernel 二进制 12-03，早于 I-1/I-2 修复（12-08） | 重建部署后 `latest-assessment.json` 带签名且可验；篡改可检出 | 待窗口 |
+| U-19 | §6.2 / O-4 | 签名器未初始化 + 线上二进制无 I-1 | 已定位并直接取证（2026-12-10）：`/data/latest-assessment.json` **无 `signature` 键**（`config` 为 `integrity_sign=true`）；线上 kernel 二进制 12-03，早于 I-1/I-2 修复（12-08）。新内核已构建并 staged 验证（默认模式、独立 data_dir：`assess` 产出 64 位十六进制 `signature`，`VerifyDocument`=OK，篡改副本=signature mismatch）；现网替换被 **secure mode 二进制哈希绑定**拒绝（bound=旧 sha），需 run-mode 密码执行 `mode exit` → 换二进制 → `mode enter`（或 `mode rebind`） | 重建部署后 `latest-assessment.json` 带签名且可验；篡改可检出 | 待窗口（需 run-mode 密码） |
 | U-20 | §6.4 / O-7 | SIEM 出站 `wazuh.internal` 解析失败，每轮评估报错 | 已核实 | 指向真实主机或显式关闭；告警不再刷屏 | 待决策 |
 | U-21 | §6.5 / O-8 | 部署路径与文档不一致（`~/asscor/data` 空壳，真实 `/data`） | 已核实（2026-12-10）：systemd `ExecStart --config /home/asc/asscor/etc/kernel.ini`（该明文不存在）；进程 cwd 为 `/`，相对 `data/` 即 `/data`（真实写入）；`/var/lib/asscor/latest-assessment.json` 停在 11-30 | 部署文档写真实路径；新环境按文档可跑通 | 可执行 |
 | U-22 | §6.3 / O-6 | Agent 事件持久化"断档" | **已否证**：仅在注册/超时时写，期间无事件属正常 | 无需处理，保留结论 | 已否证 |
@@ -150,6 +150,7 @@
 | ID | 项 | 证据 | 影响 | 归属 |
 |---|---|---|---|---|
 | U-61 | **评估盘被快照填满**：`/data/snapshots` 24 条 × ~550 MB 占满 20 GB 根盘（`pruneSnapshots(dir, 24)` 只按条数、不看容量），盘满后持久化写入失败 | `df -h /` = 100%（103 MB 可用）；`du -x -d2 /data` snapshots 12.8 GB；`internal/persistence/persistence.go:584` | 保留策略与容量脱钩；盘满时评估落盘静默失败（`/var/lib/asscor/latest-assessment.json` 停在 11-30，真实写入在 cwd 相对的 `data/`） | 可执行（按容量修剪 + 低空间告警）；保留窗口本身待决策 |
+| U-62 | **两个内核实例互相抢 CLI socket**：`NewCLIModule` 写死 `/opt/asscor/asscor-cli.sock`，`serveCLI` 先 `os.Remove` 再 bind ⇒ 新实例会把正在服务的 socket 摘掉，旧内核 CLI 失联到重启；`ASSCOR_CLI_SOCKET` 因此是死配置 | Lab 2026-12-10 实测（staging 内核启动后现网 CLI `connection refused`）；`internal/cli/module.go:555`、`internal/cli/socket.go:37-43` | 同机第二实例/滚动升级会打断管理面 | **已修复**（`listenSocket` 先探测，拒绝替换活监听；env 生效；3 条 linux 单测） |
 
 ## 10. 阶段计划
 
