@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/chins-xing/asscor/internal/adapter"
-	"github.com/chins-xing/asscor/internal/checks"
 	"github.com/chins-xing/asscor/internal/config"
 	"github.com/chins-xing/asscor/internal/kernel"
 	"github.com/chins-xing/asscor/internal/logger"
@@ -40,6 +39,19 @@ type (
 	SPCCompensations      = kernel.SPCCompensations
 	SPCCorrection         = kernel.SPCCorrection
 )
+
+// 审查 R-2：engine 原先直接 import internal/checks 只为调一次 GetAll()，
+// 却因此把 checks（含 linux 检查集）的 113 个包拖进评分引擎的编译面。
+// 改为装配期注入：cmd/kernel 调 SetCheckProvider(checks.GetAll)，engine 只
+// 依赖 model 契约。未注入时返回 nil，评估按"无内置检查项"处理。
+var getAllChecks = func() []model.CheckItem { return nil }
+
+// SetCheckProvider 由 cmd/kernel 在装配期调用，注入内置检查项来源。
+func SetCheckProvider(f func() []model.CheckItem) {
+	if f != nil {
+		getAllChecks = f
+	}
+}
 
 type Assessor struct {
 	cfg            *config.Config
@@ -139,7 +151,7 @@ func (a *Assessor) Assess(hostID string, hostname string) *model.AssessmentResul
 
 	delegatedIDs := a.buildDelegatedSet(adapterResults)
 
-	items := checks.GetAll()
+	items := getAllChecks()
 	if len(items) == 0 && len(result.Checks) == 0 {
 		return a.buildEmptyResult(result)
 	}

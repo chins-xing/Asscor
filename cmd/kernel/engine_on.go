@@ -4,6 +4,7 @@ package main
 
 import (
 	"github.com/chins-xing/asscor/internal/config"
+	"github.com/chins-xing/asscor/internal/checks"
 	"github.com/chins-xing/asscor/internal/engine"
 	ascorprism "github.com/chins-xing/asscor/internal/engine/prism"
 	"github.com/chins-xing/asscor/internal/engine/ssam"
@@ -48,5 +49,7 @@ func newPrismEngine(cfg *config.Config) kernel.PrismEngineProvider {
 // into the assessor module. It lives in this engine-tagged file so the
 // assessor module itself never imports the engine package.
 func newEngineScorer(cfg *config.Config) kernel.EngineScorer {
+	// 审查 R-2：内置检查项由装配根注入，engine 不再 import internal/checks。
+	engine.SetCheckProvider(checks.GetAll)
 	return engine.NewAssessor(cfg)
 }
