@@ -2,7 +2,7 @@
 
 > **范围说明（2026-11-30）**：本文只统计 2026-11-27 结案时的旧欠账，`open=0` 不代表新路线图完成；LayeredGraph、Secure Mode TPM 等后续工作见各自专题文档；SRD-DYN 仅属于 ARC，main 不含其代码/文档。
 
-> **当前 open 项：19。** 其中 2026-11-27 旧欠账仍为 0（3 项完成、5 项延后、2 项接受/不做）。
+> **当前 open 项：18。** 其中 2026-11-27 旧欠账仍为 0（3 项完成、5 项延后、2 项接受/不做）。
 > 2026-12-07 完整性 10 项：**4 项已修复**（I-1、I-2、I-4、I-8），**6 项延后**（I-3、I-5、I-6、I-7、I-9、I-10）。
 > 2026-12-08 分支治理 4 项：**1 项已修复**（M-3），**3 项已裁定关闭**（M-1、M-2、M-4）。
 > 2026-12-08 架构依赖与文档一致性新增 **R-1～R-4 共 4 项未关闭**。
@@ -72,7 +72,7 @@
 | O-2 | 部署 | **未修复** | 两条互不相通的评估集群：VM910 服务 10 个目标（domA/B/C、ct2、ct3、pivot-1、shadow-2、asc-agent-ct），今日 1430 条；CT930–932 服务 30 个 `asc-agt-nk*`。数据各留本机 `/data`，无汇总层 | `/data/assessments-20261209.jsonl` 主机去重 10；CT940 `--kernel 192.168.30.71:50051` |
 | O-3 | 部署 | **未修复** | systemd `ExecStart` 指向 `/home/asc/asscor/etc/kernel.ini`，该明文**不存在**（仅 `kernel.ini.enc`，root 0600）。Secure Mode run 模式生效，但 unit 与实际盘面不一致，重启依赖解密链路 | `systemctl cat asscor-kernel.service`；`ls ~/asscor/etc` |
 | O-4 | 安全 | **未修复** | 当前 run 的 `/data/latest-assessment.json`（2026-12-09T11:54）**无 `signature` 字段**；而 2026-10-27 旧 run 启动日志写着 `integrity_sign=true integrity_algo=true`。签名在当前实例未生效（tag/密钥/配置之一） | `grep -c '"signature"' /data/latest-assessment.json` = 0 |
-| O-5 | 运维 | **未修复** | `/var/log/asscor-kernel.log` 单文件 **322,649,273 字节**，`grep` 报 `binary file matches`（含 NUL 段）；systemd `StandardOutput=append:` 无轮转，无 logrotate | `ls -la /var/log/asscor-kernel.log` |
+| O-5 | 运维 | **已修复**（2026-12-10） | VM910 无 logrotate 且无外网，改用自带 systemd timer 做 copytruncate 轮转：`deploy/logrotate/asscor-logrotate.{sh,service,timer}`，阈值 256 MiB、保留 5 份。实测已把 327,624,876 字节的日志轮转为 `.1.gz`（18.3 MB，约 18× 压缩），当前文件归零后 kernel 继续正常写入（30 秒内 0→5,816 字节，尾部有心跳/审计行） | `systemctl list-timers asscor-logrotate.timer`；`ls -la /var/log/asscor-kernel.log*` |
 | O-6 | 数据 | **未修复** | `/data/agents-*.jsonl` 自 `20261207` 后断档，但心跳仍在处理（`12:00:40 ct3 heartbeat received`）。注册/超时事件不再落盘，仅 assessments 在写 | `ls -lt /data/agents-*.jsonl`；日志 heartbeat 行 |
 | O-7 | 运维 | **未修复** | SIEM 出站持续失败：`lookup wazuh.internal on 8.8.8.8:53: no such host`，每轮评估触发一次 | 日志 `component=siem` |
 | O-8 | 文档 | **未修复** | 交接文档的数据目录与实际不符：`~/asscor/data` 仅有 `source_manager/`（空壳），真实数据在 `/data`，Secure Mode 状态在 `/var/lib/asscor`。按交接排查会找错路径 | 三处 `ls -la` 对照 |
@@ -103,7 +103,7 @@
 - 现网审计新增：8 项（O-1～O-8），均未修复
 - SRD-DYN 验证新增：3 项（S-1～S-3）
 - 2026-12-10 关闭：R-3（文档失据已回写）、O-6（误报，事件流为空属正常）
-- **open：19**（I-3/I-5/I-6/I-7/I-9/I-10 延后 + R-1/R-2/R-4 + O-1～O-5、O-7、O-8 + S-1～S-3）
+- **open：18**（I-3/I-5/I-6/I-7/I-9/I-10 延后 + R-1/R-2/R-4 + O-1～O-4、O-7、O-8 + S-1～S-3）
 
 ---
 
