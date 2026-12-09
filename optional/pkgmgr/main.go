@@ -128,6 +128,16 @@ func cmdInstall(args []string) {
 		fmt.Println()
 	}
 
+	// Fail before touching the tree: a graph with unresolved dependencies must
+	// not half-install external sources first (audit U-57).
+	if len(g.Unresolved) > 0 {
+		fmt.Println("\n⚠️  Some dependencies could not be resolved:")
+		for _, u := range g.Unresolved {
+			fmt.Printf("  %s → %s: %s\n", u.Depender, u.Dep.Name(), u.Reason)
+		}
+		os.Exit(1)
+	}
+
 	// Fetch external sources for each package
 	pkgIndex := make(map[string]bool)
 	for _, pkg := range g.Packages {
@@ -139,14 +149,6 @@ func cmdInstall(args []string) {
 			}
 			pkgIndex[pkg.Name] = true
 		}
-	}
-
-	if len(g.Unresolved) > 0 {
-		fmt.Println("\n⚠️  Some dependencies could not be resolved:")
-		for _, u := range g.Unresolved {
-			fmt.Printf("  %s → %s: %s\n", u.Depender, u.Dep.Name(), u.Reason)
-		}
-		os.Exit(1)
 	}
 
 	fmt.Println("\n✅ All packages installed successfully")
