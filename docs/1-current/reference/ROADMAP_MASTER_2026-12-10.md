@@ -54,9 +54,9 @@
 |---|---|---|---|---|---|
 | U-17 | §6.1 / O-1 | Federation 从未实际运行（无 5099、无 federation-mod） | 已核实 | 多节点可复现部署；节点发现/身份/汇总/退出重入全部有运行证据 | 待决策 |
 | U-18 | §6.1 / O-2 | 两条互不相通的评估集群（VM910 vs CT930-932），数据不汇总 | 已核实 | 明确"单机多实例"还是"联邦"，二选一后消除歧义 | 待决策 |
-| U-19 | §6.2 / O-4 | 签名器未初始化 + 线上二进制无 I-1 | 已定位（日志无 "signing enabled"；二进制 12-03） | 重建部署后 `latest-assessment.json` 带签名且可验；篡改可检出 | 待窗口 |
+| U-19 | §6.2 / O-4 | 签名器未初始化 + 线上二进制无 I-1 | 已定位并直接取证（2026-12-10）：`/data/latest-assessment.json` **无 `signature` 键**（`config` 为 `integrity_sign=true`）；线上 kernel 二进制 12-03，早于 I-1/I-2 修复（12-08） | 重建部署后 `latest-assessment.json` 带签名且可验；篡改可检出 | 待窗口 |
 | U-20 | §6.4 / O-7 | SIEM 出站 `wazuh.internal` 解析失败，每轮评估报错 | 已核实 | 指向真实主机或显式关闭；告警不再刷屏 | 待决策 |
-| U-21 | §6.5 / O-8 | 部署路径与文档不一致（`~/asscor/data` 空壳，真实 `/data`） | 已核实 | 部署文档写真实路径；新环境按文档可跑通 | 可执行 |
+| U-21 | §6.5 / O-8 | 部署路径与文档不一致（`~/asscor/data` 空壳，真实 `/data`） | 已核实（2026-12-10）：systemd `ExecStart --config /home/asc/asscor/etc/kernel.ini`（该明文不存在）；进程 cwd 为 `/`，相对 `data/` 即 `/data`（真实写入）；`/var/lib/asscor/latest-assessment.json` 停在 11-30 | 部署文档写真实路径；新环境按文档可跑通 | 可执行 |
 | U-22 | §6.3 / O-6 | Agent 事件持久化"断档" | **已否证**：仅在注册/超时时写，期间无事件属正常 | 无需处理，保留结论 | 已否证 |
 
 ## 5. P1：拓扑路径语义（6 项）
@@ -110,7 +110,7 @@
 | U-47 | I-6 | `agent_hash` 上报后不比对 | 可执行（需 agent 升级） |
 | U-48 | I-7 | 联邦 HMAC 不证明分数与 facts 一致 | 待决策 |
 | U-49 | I-10 | 停机依赖下一次心跳，非即时推送 | 可执行（需协议改动） |
-| U-50 | O-3 | systemd unit 指向的明文 config 不存在（仅 `.enc`） | 待窗口 |
+| U-50 | O-3 | systemd unit 指向的明文 config 不存在（仅 `.enc`；2026-12-10 实测 kernel 以 secure mode run 运行，日志提示 `mode unlock --password`；`/etc/asscor/` 不存在） | 待窗口 |
 | U-51 | M-2 | main 154 个迁移前旧文档冻结未迁移 | 已裁定（冻结） |
 | U-52 | R-4 剩余 | `.gitattributes` Go 行尾 | **已修复**（2026-12-10 选型 A） |
 
