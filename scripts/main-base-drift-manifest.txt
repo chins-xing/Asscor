@@ -107,7 +107,7 @@ f7c9b2e156dd9a088957c97c9f8e1c34f37ad5c6  MISSING  internal/engine/ssam/task18_c
 # main 只做加固/修复，TPM feature 全部留在 ARC。回滚后 main 侧要么没有该文件（MISSING），
 # 要么是 TPM 之前的基线版本；任何一次把 TPM 能力带回 main 都必须先走晋升门禁。
 82bba046079d7e18d07435a688c9db7eb32a940c  c51292030ebb7cc2c43234053cbf032db6a05bb4  api/v1/asscor.pb.go  # attestation/verifier 契约字段：仅 ARC
-f951feefe3e0aa74644692b5beabd8065b2aa8a9  ee1ae95384018ffd326db16bf1f3bec8269f5499  cmd/kernel/main.go  # kernel 启动期 TPM 强制绑定与哈希绑定：仅 ARC
+3d5b96c43555ae195600cce29cc80557653458db  7180d0f5541851ba417514144fa3e221d78d49f0  cmd/kernel/main.go # kernel 启动期 TPM 强制绑定与哈希绑定：仅 ARC
 63cccfe8d49b9842e65aa61e395be6672e6b8d10  bbe1603480c706b8fbe4a29f1755aab08864e086  cmd/kernel/securemode_on.go  # kernel 启动期 TPM 强制绑定与哈希绑定：仅 ARC
 a65ed5e8af0486c98de93b8fefd67536484a1729  da043236ee2d173ec58c7e697b0490aa82c49903  cmd/kernel/securemode_on_test.go  # TPM 相关测试只在 ARC（main 无对应实现）
 3d79e0b14bf1b57111b0d9f99a54ad07b5ea620c  3db2e9a19941b047211c560b3403882972fd3c9b  go.mod  # ARC 侧含 github.com/google/go-tpm 依赖；main 回滚后无此依赖
