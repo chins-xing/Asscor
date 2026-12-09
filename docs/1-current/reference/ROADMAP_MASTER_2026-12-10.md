@@ -1,7 +1,7 @@
 # ASSCOR 总路线图（2026-12-10）
 
 > **基线**：`ASSCOR-Research-Core` @ `f488b43`、`main` @ `ffeba87`。
-> **来源**（三份合并，去重后共 60 项）：
+> **来源**（三份合并，去重后 60 项；2026-12-10 实验室实测新增 U-61，共 61 项）：
 > 1. [OPEN_ITEMS_2026-11-05.md](../../3-audits/OPEN_ITEMS_2026-11-05.md) —— 项目自己的未完成项清单（ARC 13 条未关闭 / main 6 条）；
 > 2. 《ASSCOR 工程审查与整改路线图》（2026-12-09，代码快照审查）—— 已逐条核对过，见 [SRD_DYN_DATASET_VALIDATION_2026-12-10.md](../../3-audits/SRD_DYN_DATASET_VALIDATION_2026-12-10.md) 的口径；
 > 3. 《ASSCOR 项目现存问题审查报告》（2026-12-10，本次）—— P0～P2 共 30 余条。
@@ -124,11 +124,11 @@
 |---|---|---|---|---|
 | U-53 | OSCAL 导出**不可达**：`internal/oscal` 有 `ExportOSCAL`/`ExportOSCALFromRecord` 与 8 个测试，但全仓无任何 import，CLI 也没有 `export oscal` 命令 | （修复前）`git grep "internal/oscal" -- *.go` 为空；`internal/oscal/oscal_export.go:124,142` | 文档却写"OSCAL 导入/导出均已实现"——能力存在但用户无法调用 | **已关闭**（加 `asscor export oscal`） |
 | U-54 | **CI 从不构建 `securemode`**：`MODULE_TAGS` 20 个 tag 里没有它，kernel 的安全模式构建在 CI 中一次都没编译过 | `.github/workflows/ci.yml:10` 的 MODULE_TAGS | 安全关键路径无持续集成保护，编译损坏要等上线才发现 | **已关闭**（CI 独立步骤） |
-| U-55 | **TPM 路径无自动化覆盖**：`tpm_controller_test.go`/`tpm_pcr_linux_test.go` 依赖 `ASSCOR_TPM_PATH`，CI 无 swtpm ⇒ 4 条测试永远跳过 | `t.Skip("ASSCOR_TPM_PATH not set")` ×4 | TPM 能力只有手动验证记录，没有回归防线 | 可执行（CI 起 swtpm） |
+| U-55 | **TPM 路径无自动化覆盖**：`tpm_controller_test.go`/`tpm_pcr_linux_test.go` 依赖 `ASSCOR_TPM_PATH`，CI 无 swtpm ⇒ 4 条测试永远跳过 | `t.Skip("ASSCOR_TPM_PATH not set")` ×4 | TPM 能力只有手动验证记录，没有回归防线 | **已关闭**（CI 起 swtpm） |
 | U-56 | **启动时空签名调用**：`integrity.GetSigner().Sign(nil)`，注释自承认是占位 | `cmd/kernel/main.go:201` | 每次启动多一次无用调用，且误导读者以为签名在此发生 | **已关闭**（删除空签名链） |
 | U-57 | **依赖安装目录未实现**：`targetDir := dep.Repo`，注释写"actual target would be derived" | `optional/pkgmgr/manifest.go:199` | 包管理器的依赖落盘路径是占位值，安装会装到错误位置 | **已关闭**（改为显式未解析） |
 | U-58 | **算法基线测试会静默跳过**：`TestVerifyAlgoDetectsMutation` 在默认权重为空时 `t.Skip` | `internal/integrity/algo_mutation_test.go:40` | 若 SSAM 默认权重被清空，这条防线"看起来通过"其实是没跑 | **已关闭**（改为失败） |
-| U-59 | **vault fsync 失败路径永不可测**：root 绕过 0444，测试自我跳过 | `internal/securemode/vault_test.go:390` | 落盘失败的处理逻辑没有任何测试覆盖 | 可执行（用非 root 或 fault injection） |
+| U-59 | **vault fsync 失败路径永不可测**：root 绕过 0444，测试自我跳过 | `internal/securemode/vault_test.go:390` | 落盘失败的处理逻辑没有任何测试覆盖 | **已关闭**（sync 故障注入） |
 | U-60 | **验收脚本注释过时**：`federation-verify.sh` 仍指向 `internal/federation/master.go`，实际代码在 `extensions/federation` | `scripts/federation-verify.sh:53,648` | 排查时会找错文件 | **已关闭**（改注释） |
 
 ### 9.5.1 关闭记录（2026-12-10）
@@ -141,6 +141,15 @@
 | U-57 | `dependencies[].repo` 不再记为已解析边：`dependencies` 段没有落盘目标，改为显式 unresolved 并指向 `external_sources`（`resolve`/`install`/`graph` 打印 repo 名并以非零退出） | `go test ./optional/pkgmgr/`（`TestResolveDependenciesRepoDependencyIsUnresolved`） |
 | U-58 | `TestVerifyAlgoDetectsMutation` 在 `ssam.DefaultWeights` 为空时改为 `t.Fatal` | `go test -tags integrity ./internal/integrity` |
 | U-60 | `federation-verify.sh` 的端点/命令注释改指 `extensions/federation/master.go`、`extensions/federation/command.go` | `git grep -n "internal/federation" -- scripts` 为空 |
+| U-55 | CI 新增 `TPM tests (swtpm)` 步骤：apt 安装 swtpm → unix socket → `TestRealTPM*`，PCR 策略用 `ASSCOR_TPM_PCRS=23` 单独跑；实验室内用**同一组命令**对 PVE 的 swtpm 实测 | 4 条全 PASS（含 PCR 策略）；`./securemode.test`（linux/amd64，跨编译）在 PVE 全套绿（53s） |
+| U-59 | `syncFile` 改为可注入变量，`TestVaultEncryptFileSyncsPlaintextFirst` 不再依赖 uid/0444（root 下也执行），断言错误含 `sync`、明文未变、无 `.enc` | 同名测试在 Windows 与 PVE Linux 均 PASS |
+| 额外（Lab 2026-12-10 发现） | kernel 日志每 ~35 分钟一条 `dashboard rename: ... no such file`：`latest-assessment.json` 用固定 `.tmp` 名，并发写互相踩。改为 `CreateTemp` 唯一临时文件 + `dashboardMu` 串行替换 | `TestWriteDashboardReportConcurrentWriters`（修复前 Windows 稳定失败；修复后 `-count=5` 通过） |
+
+### 9.6 Lab 2026-12-10 新发现（未关闭）
+
+| ID | 项 | 证据 | 影响 | 归属 |
+|---|---|---|---|---|
+| U-61 | **评估盘被快照填满**：`/data/snapshots` 24 条 × ~550 MB 占满 20 GB 根盘（`pruneSnapshots(dir, 24)` 只按条数、不看容量），盘满后持久化写入失败 | `df -h /` = 100%（103 MB 可用）；`du -x -d2 /data` snapshots 12.8 GB；`internal/persistence/persistence.go:584` | 保留策略与容量脱钩；盘满时评估落盘静默失败（`/var/lib/asscor/latest-assessment.json` 停在 11-30，真实写入在 cwd 相对的 `data/`） | 可执行（按容量修剪 + 低空间告警）；保留窗口本身待决策 |
 
 ## 10. 阶段计划
 

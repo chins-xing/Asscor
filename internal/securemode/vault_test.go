@@ -1,6 +1,7 @@
 package securemode
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -383,22 +384,21 @@ func TestVaultClassify(t *testing.T) {
 // plaintext is left untouched, instead of proceeding to delete it without a
 // durable prior state.
 func TestVaultEncryptFileSyncsPlaintextFirst(t *testing.T) {
-	// The test relies on 0444 blocking the plaintext fsync — root bypasses
-	// file permission checks and can still sync a read-only file, so this
-	// scenario is only reproducible as a non-root user.
-	if os.Geteuid() == 0 {
-		t.Skip("plaintext fsync failure is not reproducible as root (root bypasses 0444)")
-	}
 	dir := t.TempDir()
 	path := filepath.Join(dir, "config.ini")
-	if err := os.WriteFile(path, []byte("[bootstrap]\naddr = x\n"), 0o600); err != nil {
+	plain := []byte("[bootstrap]\naddr = x\n")
+	if err := os.WriteFile(path, plain, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Chmod(path, 0o444); err != nil {
-		t.Fatal(err)
-	}
-	// Restore write access so TempDir cleanup can remove the file.
-	t.Cleanup(func() { os.Chmod(path, 0o600) })
+
+	// Fault injection instead of chmod 0444: root still opens a read-only file
+	// O_RDWR, which is why this test used to skip itself under root (audit
+	// U-59). Injecting the sync error exercises the same fail-closed branch on
+	// every platform and uid.
+	origSync := syncFile
+	t.Cleanup(func() { syncFile = origSync })
+	syncFile = func(string) error { return errors.New("injected fsync failure") }
+
 	v := &Vault{ConfigPath: path}
 	err := v.EncryptFile("pw")
 	if err == nil {
@@ -407,8 +407,12 @@ func TestVaultEncryptFileSyncsPlaintextFirst(t *testing.T) {
 	if !strings.Contains(err.Error(), "sync") {
 		t.Errorf("error should mention the plaintext sync, got: %v", err)
 	}
-	if _, statErr := os.Stat(path); statErr != nil {
-		t.Error("plaintext must be left untouched on sync failure")
+	got, readErr := os.ReadFile(path)
+	if readErr != nil {
+		t.Fatalf("plaintext must be left in place on sync failure: %v", readErr)
+	}
+	if string(got) != string(plain) {
+		t.Errorf("plaintext changed on sync failure: %q", got)
 	}
 	if _, statErr := os.Stat(path + ".enc"); statErr == nil {
 		t.Error(".enc must not be created when the plaintext sync fails")

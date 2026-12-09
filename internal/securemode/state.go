@@ -123,7 +123,11 @@ func markerHash(mk markerFile) [sha256.Size]byte {
 	return out
 }
 
-func syncFile(path string) error {
+// syncFile flushes path to durable storage. It is a variable so tests can
+// inject a failure: the vault's fail-closed branches must be exercisable no
+// matter which uid runs the suite (root bypasses 0444, so the old
+// permission-based test skipped itself, audit U-59).
+var syncFile = func(path string) error {
 	f, err := os.OpenFile(path, os.O_RDWR, 0)
 	if err != nil {
 		return err

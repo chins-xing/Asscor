@@ -4,10 +4,12 @@ package persistence
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -165,5 +167,59 @@ func TestOnAssessmentResultOmitsEmptyEdgeFactorChain(t *testing.T) {
 	}
 	if strings.Contains(string(data), "edge_factor_chain") {
 		t.Errorf("未启用模型时不得写出 edge_factor_chain: %s", data)
+	}
+}
+
+// TestWriteDashboardReportConcurrentWriters reproduces the lab symptom
+// "dashboard rename: ... no such file or directory": the writer used one fixed
+// ".tmp" name, so concurrent assessments (an agent result and the kernel
+// self-assessment landing together) raced on the same temp file — one rename
+// consumed it and the other failed with ENOENT.
+func TestWriteDashboardReportConcurrentWriters(t *testing.T) {
+	dir := t.TempDir()
+	pm := New(dir)
+	t.Cleanup(func() { closePersistenceWriters(pm) })
+
+	const workers, rounds = 8, 25
+	var wg sync.WaitGroup
+	errs := make(chan error, workers*rounds)
+	for w := 0; w < workers; w++ {
+		wg.Add(1)
+		go func(w int) {
+			defer wg.Done()
+			for r := 0; r < rounds; r++ {
+				rep := &kernel.DashboardReport{
+					SchemaVersion: "1.0",
+					GeneratedAt:   time.Now(),
+					HostID:        fmt.Sprintf("h%d", w),
+				}
+				for i := 0; i < 50; i++ {
+					rep.Checks = append(rep.Checks, kernel.CheckDetail{
+						CheckID: fmt.Sprintf("C-%d", i),
+						Detail:  strings.Repeat("x", 200),
+					})
+				}
+				if err := pm.WriteDashboardReport(rep); err != nil {
+					errs <- err
+				}
+			}
+		}(w)
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Errorf("concurrent WriteDashboardReport: %v", err)
+	}
+
+	raw, err := os.ReadFile(filepath.Join(dir, "latest-assessment.json"))
+	if err != nil {
+		t.Fatalf("latest-assessment.json: %v", err)
+	}
+	var got kernel.DashboardReport
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatalf("latest-assessment.json is not valid JSON: %v", err)
+	}
+	if !strings.HasPrefix(got.HostID, "h") {
+		t.Errorf("host_id = %q, want one of the concurrent writers", got.HostID)
 	}
 }
