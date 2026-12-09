@@ -38,7 +38,7 @@
 0f157c806835eb8d632a271367034896d99e3a71  31f3db0e10161f1f39ef646823c5ddbfb10fd9fe  internal/engine/ssam/adapter_engine.go  # 插件路径的合成策略钩子回填观测链；main 侧已随 Task 39 带入 SetAcceptByLowerBound（ARC 版只多观测链）
 ca50557000643e66a46d1cbfdf31cac742b08808  ffeb423620cb8f24fa3a6de0a59d28b5ad745403  internal/engine/ssam/edgefactor.go  # ARC-only（有意差异）：`activationsFromResults` 返回前调 `edgefactor.CollapseToFactors`（Task 18 合成层双条目折叠）；这是研究线 V/G/C 装配钩子，main 的产品路径不装载 V/G/C ⇒ 不移植
 5361bbe362214a5af2e1df5394066a9d110c0acc  fd0a385660b1e5c5140d7160ffa7d0f2b50b567b  internal/kernel/persistence_types.go  # 落盘结构增 additive 字段 EdgeFactorChain
-0ad057dae7cad6dc60548a67066f786ab58f1bbf  8d0b76ab7f7eae14fb388569b8fac88a0bc262d4  internal/persistence/persistence.go  # MAIN 侧有意差异（EdgeFactorChain 研究线字段）+ 双侧补 Dependencies(heartbeat)
+5963cfc807f6b1627c167a30da9c42bc413460b4  8d0b76ab7f7eae14fb388569b8fac88a0bc262d4  internal/persistence/persistence.go # MAIN 侧有意差异（EdgeFactorChain 研究线字段）+ 双侧补 Dependencies(heartbeat)
 
 # ---- 已上 main（2026-10-22，用户批准）：两条产品修复已 cherry-pick 落地，此后不再登记 ----
 #   `cb14060` + `03db60b`（ARC）→ main `6ba127c` + `0a0e346`（`aef84de..0a0e346`）。
@@ -179,3 +179,5 @@ c1516f98b597c2121c112d3dbbfabd89eef22336  2f2980d463e505dd0d9e80ce05a015db16df06
 a1177189332fb6216e73bce3eada43e435d6b693  MISSING  internal/srddyn/params.go # SRD-DYN 校准预设 A/B（仅 ARC 有 srddyn）
 a72b830aed21b625ea07c27ff6ba7fb55108c459  MISSING  internal/srddyn/params_test.go  # SRD-DYN 校准预设 A/B（仅 ARC 有 srddyn）
 9ed9832c23561fb80ab32e1028ae23662b030cc6  MISSING  internal/srddyn/params_c_test.go  # SRD-DYN 校准预设 C 的属性测试（仅 ARC 有 srddyn）
+4494585aa6016fb697d8f1e849a356095a3e84c6  MISSING  internal/persistence/chain.go  # JSONL 哈希链实现（I-9，仅 ARC）
+989a6fd7572d40bb9516c6cee7ab7ca6628ac876  MISSING  internal/persistence/chain_test.go  # 哈希链篡改检出测试（I-9，仅 ARC）
