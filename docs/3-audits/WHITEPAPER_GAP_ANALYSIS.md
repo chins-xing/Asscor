@@ -20,7 +20,7 @@
 |---|---------------|----------|------|
 | 1 | **"零外部依赖"** (§摘要, §11.13.1) | 依赖 `google.golang.org/grpc` + 传递依赖 6个包 | 安全性声明不实 |
 | 2 | **"自建 gRPC 兼容层"** (§11.13.1) | 实际使用官方 gRPC 库，并非自建 | 架构描述误导 |
-| 3 | **"CTI 更新间隔 15分钟"** (§6.6, §11.3) | CTI OTX/MISP 集成**完全 stub**，无实际数据拉取 | 核心功能未完成 |
+| 3 | **"CTI 更新间隔 15分钟"** (§6.6, §11.3) | CTI OTX/MISP 集成**完全 stub**，无实际数据拉取 | ✅ 已关闭（复核记录 #3） |
 | 4 | **"data flush guarantee: Sync()"** (§3.1.7, §7) | Sync() 已在 Phase 1 修复中**移除**（性能反模式） | 文档过时 |
 | 5 | **"write optimization ~30x fewer I/O"** (§5.4.6) | Sync() 移除后此收益数据不适用 | 基准过时 |
 
@@ -32,8 +32,8 @@
 | 7 | **ATT&CK 优先级=80** (§13.1) | 实际 `P=21` (attck.go) |
 | 8 | **ATT&CK 版本=2.0.0** (§13.1) | 实际 `v1.0.0` (attck.go Info()) |
 | 9 | **File permissions 0600** (§5.4.2, §7) | persistence 使用默认权限 (0644)，未显式设置 |
-| 10 | **Archival: online hot backup, local snapshot, tar.gz, rsync** (§5.4.5) | **完全未实现**。无任何备份/存档代码 |
-| 11 | **"L1 warm: JSONL daily rotation, L2 cold: SQLite"** (§5.4.1) | L2 SQLite **未实现**，只有 L0 内存 + L1 JSONL |
+| 10 | **Archival: online hot backup, local snapshot, tar.gz, rsync** (§5.4.5) | **完全未实现**。无任何备份/存档代码 | ✅ 已关闭（复核记录 #10） |
+| 11 | **"L1 warm: JSONL daily rotation, L2 cold: SQLite"** (§5.4.1) | L2 SQLite **未实现**，只有 L0 内存 + L1 JSONL | ✅ 已关闭（规格改为 HistoricalStore，复核记录 #11） |
 | 12 | **"Assessment cache TTL: 5 min"** (§6.6) | 缓存实现在 engine 中但 sync.Map 无 TTL 驱逐（仅 key 比较触发刷新） |
 | 13 | **"55 built-in check items"** (§6.2.2) | 实际 **76项** (含 KS-001~012, AC-001~008) |
 
@@ -105,7 +105,7 @@
 
 | # | 白皮书声明 | 实际代码 |
 |---|-----------|----------|
-| 4 | **Wazuh SIEM bidirectional** (§二 line 60) | Inbound 已实现。Outbound (推送 ASSCOR 分数到 SIEM) — **完全未实现** |
+| 4 | **Wazuh SIEM bidirectional** (§二 line 60) | Inbound 已实现。Outbound (推送 ASSCOR 分数到 SIEM) — **完全未实现** | ✅ 已关闭（代码已实现，复核记录 #4；部署侧的 DNS 故障另见 O-7） |
 | 5 | **"Left-shift security: Terraform/OpenTofu pre-deployment"** (§二) | Parse 层刚修复(Phase 2)。原先仅做子串计数——pre-deployment 声明在 Parse 完成前不成立 |
 | 6 | **Check item delegation: 13/74** (§四) | Delegation.go 中仅 **9 条**规则，管理适配器无规则 |
 | 7 | **Adapter timeout "default 30s"** (§七) | 实际用 `time.NewTicker(6*time.Hour)` 周期 + `120s` 全局超时 (adapter_integration.go) |
@@ -134,7 +134,7 @@
 
 | 声明 | 声称值 | 状态 |
 |------|--------|------|
-| Federation cluster | "未实现" | 文档正确标注 |
+| Federation cluster | "未实现" | ✅ 已关闭：`extensions/federation` 已落地（master/子进程/PSK/TLS） |
 | Dynamic threshold ML | "未实现" | 文档正确标注 |
 | Self-assessment alert < 90 | 声称 | 未见自评估代码 |
 
@@ -181,5 +181,8 @@
 | 3 | CTI OTX/MISP 完全 stub、无实际拉取 | **已关闭**：OTX pulses 与 MISP events 均真实拉取并计算权重 | `internal/cti/cti.go` 的 `fetchOTXPulses` / `fetchMISPEvents` |
 | 17 | delegation 仅 9 条规则、缺管理适配器 | **已关闭**：当前 `delegationRules` 共 30 条规则，覆盖管理适配器 | `internal/adapter/delegation.go` |
 | 7 | ATT&CK technique association 的 `Impact × (1+0.1×n)` 未找到 | **已关闭**：SPC 影响公式已含该乘法器 | `internal/spc/spc.go`（`impact = impact * (1.0 + 0.1*float64(nSubTech))`） |
+| 10 | Archival 完全未实现、无备份/存档代码 | **已关闭**：`backupLoop` 按小时快照 + 每日 tar.gz 归档 | `internal/persistence/persistence.go`（`createHourlySnapshot` / `createDailyArchive`，L606 `gzip.NewWriter` + `tar.NewWriter`） |
+| 11 | L2 冷存储 SQLite 未实现 | **已关闭（规格变更）**：白皮书已把 L2 改为 `HistoricalStore`，实现为 `internal/historicalstore`，由 persistence 引用；不再要求 SQLite | `internal/historicalstore/historical_store.go`；`persistence.go` 顶部 import |
+| 4 | Wazuh SIEM outbound 完全未实现 | **已关闭**：`SIEMPusher` 已实现认证、推送与重试 | `internal/kernel/siem_push.go`（`pushRetry` / `siemSeverity` / `siemLevel`） |
 
 > 若后续代码再次出现同名缺失，应以当前代码为准重新开项，而不是引用本快照。

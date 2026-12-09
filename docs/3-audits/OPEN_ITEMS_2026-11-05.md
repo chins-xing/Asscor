@@ -2,7 +2,7 @@
 
 > **范围说明（2026-11-30）**：本文只统计 2026-11-27 结案时的旧欠账，`open=0` 不代表新路线图完成；LayeredGraph、Secure Mode TPM 等后续工作见各自专题文档；SRD-DYN 仅属于 ARC，main 不含其代码/文档。
 
-> **当前 open 项：21。** 其中 2026-11-27 旧欠账仍为 0（3 项完成、5 项延后、2 项接受/不做）。
+> **当前 open 项：19。** 其中 2026-11-27 旧欠账仍为 0（3 项完成、5 项延后、2 项接受/不做）。
 > 2026-12-07 完整性 10 项：**4 项已修复**（I-1、I-2、I-4、I-8），**6 项延后**（I-3、I-5、I-6、I-7、I-9、I-10）。
 > 2026-12-08 分支治理 4 项：**1 项已修复**（M-3），**3 项已裁定关闭**（M-1、M-2、M-4）。
 > 2026-12-08 架构依赖与文档一致性新增 **R-1～R-4 共 4 项未关闭**。
@@ -59,8 +59,8 @@
 |---|---|---|---|---|
 | R-1 | 架构 | **未修复** | 依赖倒置：微内核直接依赖拓扑实现包——`kernel/locator.go` 调 `topology.GetTopology()`，`kernel/topo_types.go` 接口签名用 `topology.TopoNode`。应由 kernel 定义 `TopologyProvider`、topology 实现之，否则拓扑层（28 文件，研究线仍在演进）每次改动都会动到微内核接口面 | `git grep -n "topology\." -- internal/kernel/` |
 | R-2 | 架构 | **未修复** | 编译面偏大：`internal/engine` 同时依赖 `internal/kernel`（仅取类型别名）、`internal/adapter`、`internal/checks` 三个具体包，评分编排无法只按契约编译 | `internal/engine/assessor.go` 顶部别名段；`go list -deps` |
-| R-3 | 文档 | **未修复** | 白皮书差距表 4 条已与代码不符且未回写：CTI「完全 stub」→ `internal/cti/cti.go:227` 已有真实 `http.Client` + `client.Do`；Archival「完全未实现」→ `internal/persistence/persistence.go:606` tar+gzip；SIEM outbound「完全未实现」→ `internal/kernel/siem_push.go`；Federation「未实现」→ 已随扩展落地 | 逐条见左列代码位置 |
-| R-4 | 文档 | **未修复** | 债务清单两条仍成立但未登记进本清单：`.gitattributes` 只覆盖 `*.sh`，Go 行尾策略仍待定案（原文即「⏳ 待定案」）；L2 冷存储 SQLite 仍未实现（全仓无 sqlite 依赖，仅 agent 注释提及） | `.gitattributes` 现状；`git grep -rl sqlite -- *.go go.mod` |
+| R-3 | 文档 | **已修复**（2026-12-10） | 差距表 5 条失据项已在表内标注并补进「复核记录」：CTI stub → `internal/cti/cti.go:227` 真实 `http.Client`；Archival → `persistence.go:606` tar+gzip + `backupLoop`；SIEM outbound → `internal/kernel/siem_push.go`；Federation → `extensions/federation` 已落地；L2 SQLite → **规格已变更为 HistoricalStore**，不再要求 SQLite | `docs/3-audits/WHITEPAPER_GAP_ANALYSIS.md` 复核记录 #3/#4/#7/#10/#11 |
+| R-4 | 文档 | **部分作废，缩为 1 条** | 原列两条：L2 SQLite 一条**作废**——白皮书已把 L2 规格改成 `HistoricalStore`，且 `internal/historicalstore` 已实现并被 persistence 引用，不是缺口。仅剩 `.gitattributes` 只覆盖 `*.sh`、Go 行尾策略未定案（仓库级决策，需用户拍板） | `.gitattributes`；`internal/historicalstore/historical_store.go` |
 
 ## 2026-12-09 dl360gen9 现网审计（新增）
 
@@ -102,7 +102,8 @@
 - 架构与文档新增：4 项（R-1～R-4），均未修复
 - 现网审计新增：8 项（O-1～O-8），均未修复
 - SRD-DYN 验证新增：3 项（S-1～S-3）
-- **open：21**（I-3/I-5/I-6/I-7/I-9/I-10 延后 + R-1～R-4 + O-1～O-8 + S-1～S-3）
+- 2026-12-10 关闭：R-3（文档失据已回写）、O-6（误报，事件流为空属正常）
+- **open：19**（I-3/I-5/I-6/I-7/I-9/I-10 延后 + R-1/R-2/R-4 + O-1～O-5、O-7、O-8 + S-1～S-3）
 
 ---
 
