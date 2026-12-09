@@ -53,7 +53,7 @@
 | O-1 | 部署 | **未修复** | 联邦从未运行：全拓扑 **0 个 `:5099` 监听、0 个 `federation-mod` 进程**；CT930/931/932 各自跑独立 kernel（各监听 `:50051`），不是 master/nodes 联邦形态 | `ss -lntp \| grep 5099`（空） |
 | O-2 | 部署 | **未修复** | 两条互不相通的评估集群：VM910 服务 10 个目标，今日 1430 条；CT930–932 服务 30 个 `asc-agt-nk*`。数据各留本机 `/data`，无汇总层 | `/data/assessments-20261209.jsonl` 主机去重 10 |
 | O-3 | 部署 | **未修复** | systemd `ExecStart` 指向不存在的 `kernel.ini`（仅 `kernel.ini.enc`）。Secure Mode run 生效，但 unit 与盘面不一致，重启依赖解密链路 | `systemctl cat asscor-kernel.service` |
-| O-4 | 安全 | **未修复** | 当前 run 的 `latest-assessment.json` 无 `signature` 字段；旧 run 日志曾显示 `integrity_sign=true`。签名在当前实例未生效 | `grep -c '"signature"' /data/latest-assessment.json` = 0 |
+| O-4 | 安全 | **未修复（待部署窗口）** | 两层原因：①当前 run（2026-12-07 启动）`integrity_sign=true`，但日志无 "assessment result signing enabled"，签名器未初始化；②`latest-assessment.json` 的签名字段来自 I-1，线上二进制为 2026-12-03 构建，尚未包含。修复需重建并重启 kernel（中断 30 个 agent 上报），需部署窗口 | `gzip -dc /var/log/asscor-kernel.log.1.gz \| grep "kernel starting"`；`grep -c '"signature"' /data/latest-assessment.json` = 0 |
 | O-5 | 运维 | **已修复**（2026-12-10） | 改用自带 systemd timer 做 copytruncate 轮转（VM910 无 logrotate、无外网）：`deploy/logrotate/asscor-logrotate.{sh,service,timer}`，阈值 256 MiB、保留 5 份。实测把 327,624,876 字节轮转为 `.1.gz`（18.3 MB），当前文件归零后 kernel 继续写入 | `systemctl list-timers asscor-logrotate.timer`；`ls -la /var/log/asscor-kernel.log*` |
 | O-6 | 数据 | **已关闭（误报）** | `agents-*.jsonl` 只在 agent **注册/超时**时写。最后一条 `agent registered` 停在 `2026-12-07T04:37:19Z`，此后无注册也无超时（30 个 agent 一直在线）⇒ 事件流为空属正常，不是丢数据 | `tail -c 60M /var/log/asscor-kernel.log` + `grep "agent registered"`；`grep "agent timeout"` 无输出 |
 | O-7 | 运维 | **未修复** | SIEM 出站 `wazuh.internal` DNS 解析失败，每轮评估触发 | 日志 `component=siem` |
