@@ -90,7 +90,7 @@ d12675a81bb0539b43ccee7b627883c92c248038  702542f300be119544a38bdbf2f130104cabaa
 # 该提交 95% 是 docs/ 白皮书，唯一代码改动就是这一行注释，**不在方向① 的 15 个提交里**。
 # 现登记为 ARC-only 差异；如需 main 的注释也正确，可单条 cherry-pick 该文件的这一 hunk。
 108da55b3e6e01bb4a03eae46ab0542c2bf06573  9e75eec42347b016c58610a6fa12c2f8152603ae  prism-lib/types.go  # 仅 ScoreFloor 注释 0.40 → 0.15（70c65cc）；行为两侧一致（config.go 均 0.15）
-c71576d5d6c0ed03883dea093f090426c8201b08  MISSING  scripts/federation-verify.sh  # T4 联邦验收/配置生成脚本：仅 ARC（依赖 configs/federation 与 30 agent 环境）
+4e8ef65eb95e682b87b6fe9cd826f99af78ef377  MISSING  scripts/federation-verify.sh  # T4 联邦验收/配置生成脚本：仅 ARC（依赖 configs/federation 与 30 agent 环境）
 41bae341097bb35a8f9614a5db9ce01d3a8e86a3  MISSING  scripts/gen-agent-configs.sh  # T4 联邦验收/配置生成脚本：仅 ARC（依赖 configs/federation 与 30 agent 环境）
 eeba4ed03739967dff5660d87474cb0e12f5c38a  MISSING  configs/federation/master.ini  # T4 联邦实验配置：仅 ARC
 c3182f84b8b472c3e0cb5c27a707e1bc39a6a1d6  MISSING  configs/federation/nk1.ini  # T4 联邦实验配置：仅 ARC
@@ -107,7 +107,7 @@ f7c9b2e156dd9a088957c97c9f8e1c34f37ad5c6  MISSING  internal/engine/ssam/task18_c
 # main 只做加固/修复，TPM feature 全部留在 ARC。回滚后 main 侧要么没有该文件（MISSING），
 # 要么是 TPM 之前的基线版本；任何一次把 TPM 能力带回 main 都必须先走晋升门禁。
 82bba046079d7e18d07435a688c9db7eb32a940c  c51292030ebb7cc2c43234053cbf032db6a05bb4  api/v1/asscor.pb.go  # attestation/verifier 契约字段：仅 ARC
-3d5b96c43555ae195600cce29cc80557653458db  7180d0f5541851ba417514144fa3e221d78d49f0  cmd/kernel/main.go # kernel 启动期 TPM 强制绑定与哈希绑定：仅 ARC
+7bff65e90759f72247653ede4c4215ef755bdfa7  5d6d6f7e86711c5743bf9a79ffd3cd24d87a297b  cmd/kernel/main.go # kernel 启动期 TPM 强制绑定与哈希绑定：仅 ARC
 63cccfe8d49b9842e65aa61e395be6672e6b8d10  bbe1603480c706b8fbe4a29f1755aab08864e086  cmd/kernel/securemode_on.go  # kernel 启动期 TPM 强制绑定与哈希绑定：仅 ARC
 a65ed5e8af0486c98de93b8fefd67536484a1729  da043236ee2d173ec58c7e697b0490aa82c49903  cmd/kernel/securemode_on_test.go  # TPM 相关测试只在 ARC（main 无对应实现）
 3d79e0b14bf1b57111b0d9f99a54ad07b5ea620c  3db2e9a19941b047211c560b3403882972fd3c9b  go.mod  # ARC 侧含 github.com/google/go-tpm 依赖；main 回滚后无此依赖
@@ -167,7 +167,7 @@ fbf2f3d0c54be7a2e061bfcc809249e5c29910f1  MISSING  internal/srddyn/srddyn_test.g
 d559d8c725fc094798a8299cc44446ad44744891  d7edfbc4b589a2bb3a570f244d7946c75c1d1f74  internal/extmgr/extension_spec.go  # 完整性修复（2026-12-08）仅 ARC
 81a2881849bf5c186975b44513b288722f1c2eac  3b74d7d0bb3747baaaa8be45d275415dcf29b258  internal/extmgr/extmgr_h3_test.go  # 完整性修复（2026-12-08）仅 ARC
 42b89063933b4068a60f7eb9f49bd8c489ab030b  dd4ea72650143c180ff5cf693f0a937d33d0e9a1  internal/integrity/algo.go  # 完整性修复（2026-12-08）仅 ARC
-ba991b13d431f36061adab8212e613fda5030336  54431383688971fa6d688d8f46675c6f068e2b66  internal/integrity/algo_mutation_test.go  # 完整性修复（2026-12-08）仅 ARC
+94fd08d15d0edd842fc4ff2d02e30596a4d5c062  1f07f6c918f96b6efd14591af6b10c58cdf3315b  internal/integrity/algo_mutation_test.go  # 完整性修复（2026-12-08）仅 ARC
 ea33c4e8b6b5fd4d86e3cece73a063d5c06f58e2  e4843b854011edcdc6b50052a7c5f83a3c333c53  internal/integrity/config.go  # 完整性修复（2026-12-08）仅 ARC
 06cabac3c66ee05a7f7b1cd13ceb712605672385  30f49b2721f150d15dab3e945bddb736a883480b  internal/integrity/integrity_test.go  # 完整性修复（2026-12-08）仅 ARC
 6085940172ab2f4ada8287f904913c20e58a303a  6703208ad3dfcf80c1778155f6a40def905bf12c  internal/integrity/stub_off.go  # 完整性修复（2026-12-08）仅 ARC
