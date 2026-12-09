@@ -2,7 +2,6 @@ package kernel
 
 import (
 	"context"
-	"github.com/chins-xing/asscor/internal/topology"
 
 	"github.com/chins-xing/asscor/internal/logger"
 )
@@ -28,8 +27,9 @@ func NewKernelLocator(kc KernelContext) *KernelLocator {
 func (l *KernelLocator) Locate(ctx context.Context, hostID string) (*AttackerLocation, error) {
 	loc := &AttackerLocation{}
 
-	// Subnet-level location from the topology registry.
-	if subnets := topology.GetTopology()[hostID]; len(subnets) > 0 {
+	// Subnet-level location from the injected topology lookup (审查 R-1：
+	// 微内核通过装配期注入的查询函数取数据，不再直接 import 拓扑实现包).
+	if subnets := topologySubnets(hostID); len(subnets) > 0 {
 		loc.ActiveSubnets = subnets
 	}
 
