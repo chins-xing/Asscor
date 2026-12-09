@@ -48,7 +48,7 @@ ca50557000643e66a46d1cbfdf31cac742b08808  ffeb423620cb8f24fa3a6de0a59d28b5ad7454
 #   `TestOT001DetailIsDeterministic` / `TestOT001DetailFormatUnchanged` 各 `-count=20` 全 PASS。
 
 # ---- 研究线的测试（在底座路径内，但属研究接线的测试）----
-2af9996bf40f4e1f244f63f7da13a0bcf952a967  b334048d28d5e3a2e63bfbab077be4aaca4a3eda  internal/persistence/persistence_test.go  # 观测链落盘的往返测试（ARC 版多研究线断言）
+8215b8b3597028b17f6af61ee7864c068c81fabc  4d17fec8ae03866ee9e1795a93a8feefd20b0902  internal/persistence/persistence_test.go  # 观测链落盘的往返测试（ARC 版多研究线断言）+ 并发 dashboard 写用例
 a3663a4de25389daf6e9d6b028bd8c98220f112e  6cd6894cfdfbc8b539005a90572b9c471020581b  internal/config/configs_templates_test.go  # ARC 版多 4 条读研究线契约（configs/edgeexp/、lunwen/）的用例
 
 # ---- 构建面（研究线目标只在 ARC 上构建/测试）----
