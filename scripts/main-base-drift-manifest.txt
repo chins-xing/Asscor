@@ -176,3 +176,5 @@ ea33c4e8b6b5fd4d86e3cece73a063d5c06f58e2  e4843b854011edcdc6b50052a7c5f83a3c333c
 # 这两处此前落在门禁底座集合之外（BASE 未含 extensions/），2026-12-08 扩展集合后补登记。
 8af82631f807fde209609f82c89f374fb16957ac  1bcd0db2052991e5530d59a6aa68edce45a810d8  extensions/federation/snapshot.go  # TPM 回滚：联邦快照上报 kernel binding 哈希/校验结果（仅 ARC 有 securemode.Controller.KernelBindingHash）
 c1516f98b597c2121c112d3dbbfabd89eef22336  2f2980d463e505dd0d9e80ce05a015db16df0647  extensions/federation/types.go  # TPM 回滚：联邦快照上报 kernel binding 哈希/校验结果（仅 ARC 有 securemode.Controller.KernelBindingHash）
+dd9f5448838783d520536b0eecff51a29c7b7151  MISSING  internal/srddyn/params.go  # SRD-DYN 校准预设 A/B（仅 ARC 有 srddyn）
+a72b830aed21b625ea07c27ff6ba7fb55108c459  MISSING  internal/srddyn/params_test.go  # SRD-DYN 校准预设 A/B（仅 ARC 有 srddyn）
