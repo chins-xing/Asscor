@@ -122,7 +122,7 @@
 
 | ID | 项 | 证据 | 影响 | 归属 |
 |---|---|---|---|---|
-| U-53 | OSCAL 导出**不可达**：`internal/oscal` 有 `ExportOSCAL`/`ExportOSCALFromRecord` 与 8 个测试，但全仓无任何 import，CLI 也没有 `export oscal` 命令 | `git grep "internal/oscal" -- *.go` 为空；`internal/oscal/oscal_export.go:124,142` | 文档却写"OSCAL 导入/导出均已实现"——能力存在但用户无法调用 | **已关闭**（加 `asscor export oscal`） |
+| U-53 | OSCAL 导出**不可达**：`internal/oscal` 有 `ExportOSCAL`/`ExportOSCALFromRecord` 与 8 个测试，但全仓无任何 import，CLI 也没有 `export oscal` 命令 | （修复前）`git grep "internal/oscal" -- *.go` 为空；`internal/oscal/oscal_export.go:124,142` | 文档却写"OSCAL 导入/导出均已实现"——能力存在但用户无法调用 | **已关闭**（加 `asscor export oscal`） |
 | U-54 | **CI 从不构建 `securemode`**：`MODULE_TAGS` 20 个 tag 里没有它，kernel 的安全模式构建在 CI 中一次都没编译过 | `.github/workflows/ci.yml:10` 的 MODULE_TAGS | 安全关键路径无持续集成保护，编译损坏要等上线才发现 | **已关闭**（CI 独立步骤） |
 | U-55 | **TPM 路径无自动化覆盖**：`tpm_controller_test.go`/`tpm_pcr_linux_test.go` 依赖 `ASSCOR_TPM_PATH`，CI 无 swtpm ⇒ 4 条测试永远跳过 | `t.Skip("ASSCOR_TPM_PATH not set")` ×4 | TPM 能力只有手动验证记录，没有回归防线 | 可执行（CI 起 swtpm） |
 | U-56 | **启动时空签名调用**：`integrity.GetSigner().Sign(nil)`，注释自承认是占位 | `cmd/kernel/main.go:201` | 每次启动多一次无用调用，且误导读者以为签名在此发生 | **已关闭**（删除空签名链） |
