@@ -111,6 +111,7 @@ docs/
 | [ASSCOR-Research-Core.md](1-current/reference/ASSCOR-Research-Core.md) | 研究分支定位与里程碑 |
 | [ASSET_OWNERSHIP.md](1-current/reference/ASSET_OWNERSHIP.md) | `main` vs `ASSCOR-Research-Core` 资产归属 |
 | [ROADMAP_v0.2.0_to_v1.0.0.md](1-current/reference/ROADMAP_v0.2.0_to_v1.0.0.md) | v0.2.3 → v1.0.0 路线图 |
+| [ROADMAP_MASTER_2026-12-10.md](1-current/reference/ROADMAP_MASTER_2026-12-10.md) | **总路线图**：合并三份审查与 OPEN_ITEMS 的 52 项未完成项、五阶段计划与 8 个待决策项 |
 | [TOPO_INFRASTRUCTURE_BLUEPRINT_2026-08-16.md](1-current/reference/TOPO_INFRASTRUCTURE_BLUEPRINT_2026-08-16.md) | 拓扑与传播层基础设施蓝图 |
 | [CONFIG_PARAMETERS.md](1-current/reference/CONFIG_PARAMETERS.md) | 全项目可调参数总览（含已接线/未暴露清单） |
 | [SRD_CONFIGURATION.md](1-current/reference/SRD_CONFIGURATION.md) | SRD `[srd]` 配置参考（参数/默认值/验证/回退） |
