@@ -21,7 +21,6 @@ import (
 	"github.com/chins-xing/asscor/internal/integrity"
 	"github.com/chins-xing/asscor/internal/kernel"
 	"github.com/chins-xing/asscor/internal/logger"
-	"github.com/chins-xing/asscor/internal/resilience"
 	"github.com/chins-xing/asscor/internal/securemode"
 	"github.com/chins-xing/asscor/internal/topology"
 	"github.com/chins-xing/asscor/internal/version"
@@ -195,12 +194,6 @@ func main() {
 		log.Error("refusing to start: grpc.enabled requires grpc.tls_enabled when [comms] require_mtls=true; enable gRPC TLS or leave gRPC disabled (isolated dev may set require_mtls=false)")
 		os.Exit(1)
 	}
-
-	// Bridge resilience → integrity: sign incident reports for audit trail.
-	resilience.SetSignCallback(func(payload string) {
-		integrity.GetSigner().Sign(nil) // placeholder: actual signing via assessment result
-		_ = payload
-	})
 
 	// Register user-defined checks from config.ini (no Go code needed).
 	// Example: [user_check.mysql] id=CU-001 command="systemctl is-active mysqld"

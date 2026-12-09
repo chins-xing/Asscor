@@ -806,6 +806,33 @@ kill $(cat /var/run/ASSCOR-kernel.pid)
 | 单机 `ASSCOR` | 终端 stdout（`-json > file` 可保存） |
 | Kernel 服务模式 | `/var/lib/asscor/latest-assessment.json`（最新）<br>`/var/lib/asscor/assessments-<date>.jsonl`（历史）<br>（Web UI 已于 2026-08-15 因攻击面收紧移除） |
 
+### 13.2 OSCAL 导出
+
+单机评估结果可转换为 NIST SP 800-53 OSCAL 1.1 的 `assessment-results` 文档（JSON 或 XML）：
+
+```bash
+# 1) 先产出 AssessmentResult JSON
+./ASSCOR-linux --config=/etc/asscor/config.ini -json > report.json
+
+# 2) 导出 OSCAL（JSON）
+./ASSCOR-linux export oscal -input report.json -output report-oscal.json
+
+# XML 输出；不带 -output 时写 stdout
+./ASSCOR-linux export oscal -input report.json -format xml
+
+# 也可直接从持久化记录导出（取 assessments-*.jsonl 的一行）
+tail -1 /var/lib/asscor/assessments-2026-12-10.jsonl | ./ASSCOR-linux export oscal -record -
+```
+
+| 参数 | 默认值 | 说明 |
+|------|--------|------|
+| `-input` | — | `asscor -json` 产出的 AssessmentResult JSON；`-` 表示 stdin |
+| `-record` | — | `assessments-*.jsonl` 的单行 AssessmentRecord JSON；`-` 表示 stdin |
+| `-format` | `json` | `json` 或 `xml` |
+| `-output` | stdout | 输出文件 |
+
+`-input` 与 `-record` 必须且只能给一个。映射关系：SSAM 总分 → finding 风险分，域分 → 分域 finding，逐条检查 → observation，Prism/SPC → risk。该子命令需要 `oscal` 构建标签：`scripts/build.sh` 产出的 `ASSCOR` 已包含；自建时用 `-tags "engine,oscal"`，否则会明确提示缺少标签。
+
 ---
 
 ## 14. 环境变量参考

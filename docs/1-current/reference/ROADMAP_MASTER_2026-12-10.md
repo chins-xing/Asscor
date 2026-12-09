@@ -122,14 +122,25 @@
 
 | ID | 项 | 证据 | 影响 | 归属 |
 |---|---|---|---|---|
-| U-53 | OSCAL 导出**不可达**：`internal/oscal` 有 `ExportOSCAL`/`ExportOSCALFromRecord` 与 8 个测试，但全仓无任何 import，CLI 也没有 `export oscal` 命令 | `git grep "internal/oscal" -- *.go` 为空；`internal/oscal/oscal_export.go:124,142` | 文档却写"OSCAL 导入/导出均已实现"——能力存在但用户无法调用 | 可执行（接 CLI 或从文档撤回） |
-| U-54 | **CI 从不构建 `securemode`**：`MODULE_TAGS` 20 个 tag 里没有它，kernel 的安全模式构建在 CI 中一次都没编译过 | `.github/workflows/ci.yml:10` 的 MODULE_TAGS | 安全关键路径无持续集成保护，编译损坏要等上线才发现 | 可执行 |
+| U-53 | OSCAL 导出**不可达**：`internal/oscal` 有 `ExportOSCAL`/`ExportOSCALFromRecord` 与 8 个测试，但全仓无任何 import，CLI 也没有 `export oscal` 命令 | `git grep "internal/oscal" -- *.go` 为空；`internal/oscal/oscal_export.go:124,142` | 文档却写"OSCAL 导入/导出均已实现"——能力存在但用户无法调用 | **已关闭**（加 `asscor export oscal`） |
+| U-54 | **CI 从不构建 `securemode`**：`MODULE_TAGS` 20 个 tag 里没有它，kernel 的安全模式构建在 CI 中一次都没编译过 | `.github/workflows/ci.yml:10` 的 MODULE_TAGS | 安全关键路径无持续集成保护，编译损坏要等上线才发现 | **已关闭**（CI 独立步骤） |
 | U-55 | **TPM 路径无自动化覆盖**：`tpm_controller_test.go`/`tpm_pcr_linux_test.go` 依赖 `ASSCOR_TPM_PATH`，CI 无 swtpm ⇒ 4 条测试永远跳过 | `t.Skip("ASSCOR_TPM_PATH not set")` ×4 | TPM 能力只有手动验证记录，没有回归防线 | 可执行（CI 起 swtpm） |
-| U-56 | **启动时空签名调用**：`integrity.GetSigner().Sign(nil)`，注释自承认是占位 | `cmd/kernel/main.go:201` | 每次启动多一次无用调用，且误导读者以为签名在此发生 | 可执行（删除） |
-| U-57 | **依赖安装目录未实现**：`targetDir := dep.Repo`，注释写"actual target would be derived" | `optional/pkgmgr/manifest.go:199` | 包管理器的依赖落盘路径是占位值，安装会装到错误位置 | 可执行 |
-| U-58 | **算法基线测试会静默跳过**：`TestVerifyAlgoDetectsMutation` 在默认权重为空时 `t.Skip` | `internal/integrity/algo_mutation_test.go:40` | 若 SSAM 默认权重被清空，这条防线"看起来通过"其实是没跑 | 可执行（改为失败） |
+| U-56 | **启动时空签名调用**：`integrity.GetSigner().Sign(nil)`，注释自承认是占位 | `cmd/kernel/main.go:201` | 每次启动多一次无用调用，且误导读者以为签名在此发生 | **已关闭**（删除空签名链） |
+| U-57 | **依赖安装目录未实现**：`targetDir := dep.Repo`，注释写"actual target would be derived" | `optional/pkgmgr/manifest.go:199` | 包管理器的依赖落盘路径是占位值，安装会装到错误位置 | **已关闭**（改为显式未解析） |
+| U-58 | **算法基线测试会静默跳过**：`TestVerifyAlgoDetectsMutation` 在默认权重为空时 `t.Skip` | `internal/integrity/algo_mutation_test.go:40` | 若 SSAM 默认权重被清空，这条防线"看起来通过"其实是没跑 | **已关闭**（改为失败） |
 | U-59 | **vault fsync 失败路径永不可测**：root 绕过 0444，测试自我跳过 | `internal/securemode/vault_test.go:390` | 落盘失败的处理逻辑没有任何测试覆盖 | 可执行（用非 root 或 fault injection） |
-| U-60 | **验收脚本注释过时**：`federation-verify.sh` 仍指向 `internal/federation/master.go`，实际代码在 `extensions/federation` | `scripts/federation-verify.sh:53,648` | 排查时会找错文件 | 可执行（改注释） |
+| U-60 | **验收脚本注释过时**：`federation-verify.sh` 仍指向 `internal/federation/master.go`，实际代码在 `extensions/federation` | `scripts/federation-verify.sh:53,648` | 排查时会找错文件 | **已关闭**（改注释） |
+
+### 9.5.1 关闭记录（2026-12-10）
+
+| ID | 改动 | 证据 |
+|---|---|---|
+| U-53 | `cmd/asscor` 新增 `export oscal` 子命令（`-input` AssessmentResult / `-record` AssessmentRecord，json+xml）；`ExportOSCALFromRecord` 补回逐条检查与内核安全域；`scripts/build.sh` 与 CI 的 asscor 构建加 `oscal` 标签；手册 §13.2 记录用法 | `go test -tags "engine,checks,adapter,spc,attck_ext,oscal" ./cmd/asscor/` |
+| U-54 | CI 新增独立步骤：`go build`/`go test -tags "securemode,$MODULE_TAGS" ./cmd/kernel/`；**不**把 securemode 放进发布 `MODULE_TAGS`（无 TPM 的部署会被 fail-closed 拦下） | 本地同命令通过；`cmd/kernel/securemode_on_test.go` 进入 CI |
+| U-56 | 删除 `resilience.SetSignCallback`/`SignCallback`/`signIncident` 与 `cmd/kernel/main.go` 的 `Sign(nil)` 占位链（该链从未真正签名，incidentReport 也没有签名消费方） | `git grep -n "SetSignCallback" -- cmd internal` 为空；`go test -tags resilience ./internal/resilience` |
+| U-57 | `dependencies[].repo` 不再记为已解析边：`dependencies` 段没有落盘目标，改为显式 unresolved 并指向 `external_sources`（`resolve`/`install`/`graph` 打印 repo 名并以非零退出） | `go test ./optional/pkgmgr/`（`TestResolveDependenciesRepoDependencyIsUnresolved`） |
+| U-58 | `TestVerifyAlgoDetectsMutation` 在 `ssam.DefaultWeights` 为空时改为 `t.Fatal` | `go test -tags integrity ./internal/integrity` |
+| U-60 | `federation-verify.sh` 的端点/命令注释改指 `extensions/federation/master.go`、`extensions/federation/command.go` | `git grep -n "internal/federation" -- scripts` 为空 |
 
 ## 10. 阶段计划
 

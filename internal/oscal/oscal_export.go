@@ -140,6 +140,20 @@ func ExportOSCAL(result *model.AssessmentResult, format string) ([]byte, error) 
 
 // ExportOSCALFromRecord generates an OSCAL document from an kernel.AssessmentRecord.
 func ExportOSCALFromRecord(rec *kernel.AssessmentRecord, format string) ([]byte, error) {
+	// 记录里的逐条检查必须一并转换：buildOSCAL 用 result.Checks 生成
+	// observations，丢掉它们会让导出的文档只剩汇总 finding（审计 U-53）。
+	checks := make([]model.CheckResult, 0, len(rec.Checks))
+	for _, c := range rec.Checks {
+		checks = append(checks, model.CheckResult{
+			CheckID:       c.CheckID,
+			Domain:        c.Domain,
+			Name:          c.Name,
+			Passed:        c.Passed,
+			Delta:         c.Delta,
+			Detail:        c.Detail,
+			ComplianceRef: c.ComplianceRef,
+		})
+	}
 	result := &model.AssessmentResult{
 		HostID:     rec.HostID,
 		Hostname:   rec.Hostname,
@@ -147,11 +161,13 @@ func ExportOSCALFromRecord(rec *kernel.AssessmentRecord, format string) ([]byte,
 		FinalScore: rec.FinalScore,
 		Acceptable: rec.Acceptable,
 		Threshold:  rec.Threshold,
+		Checks:     checks,
 		DomainScores: model.DomainScores{
 			AttackSurface:      rec.AttackSurface,
 			BusinessContinuity: rec.BusinessCont,
 			OperationTrust:     rec.OperationTrust,
 			Resilience:         rec.Resilience,
+			KernelSecurity:     rec.KernelSecurity,
 		},
 		ThreatCoeff:                rec.ThreatCoeff,
 		SPCScore:                   rec.SPCScore,

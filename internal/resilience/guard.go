@@ -52,9 +52,6 @@ func Guard(module string, op string, fn func() error) (err error) {
 
 			RecordFailure(module, fmt.Errorf("panic in %s: %v", op, r))
 
-			// Sign the incident report (assists integrity module).
-			signIncident(report)
-
 			err = fmt.Errorf("module %s panicked during %s: %v", module, op, r)
 		}
 	}()
@@ -66,38 +63,6 @@ func Guard(module string, op string, fn func() error) (err error) {
 	}
 	RecordSuccess(module)
 	return nil
-}
-
-// signIncident HMAC-signs the incident report so it can be verified later.
-// This assists the integrity module by making resilience incidents part of
-// the tamper-evident audit trail.
-func signIncident(r *incidentReport) {
-	// Signing is delegated to the integrity module's GetSigner.
-	// We create a minimal AssessmentResult-alike for signing.
-	type incidentPayload struct {
-		Module    string `json:"module"`
-		Op        string `json:"op"`
-		Panic     string `json:"panic"`
-		Timestamp int64  `json:"timestamp"`
-	}
-	payload := incidentPayload{
-		Module:    r.Module,
-		Op:        r.Op,
-		Panic:     r.Panic,
-		Timestamp: r.Timestamp.UnixNano(),
-	}
-
-	_ = payload // integrity signing will be wired via callback
-	// The actual signature is applied in signPayload() using integrity module
-	// when the callback is configured.
-}
-
-// SignCallback is set by main.go to bridge resilience → integrity signing.
-var SignCallback func(payload string)
-
-// SetSignCallback configures the integrity signing bridge.
-func SetSignCallback(fn func(payload string)) {
-	SignCallback = fn
 }
 
 // GuardGo launches a goroutine with automatic panic recovery and circuit

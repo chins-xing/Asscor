@@ -88,7 +88,7 @@ func cmdResolve(args []string) {
 	if len(g.Unresolved) > 0 {
 		fmt.Println("\n⚠️  UNRESOLVED DEPENDENCIES:")
 		for _, u := range g.Unresolved {
-			fmt.Printf("  %s → %s: %s\n", u.Depender, u.Dep.Package, u.Reason)
+			fmt.Printf("  %s → %s: %s\n", u.Depender, u.Dep.Name(), u.Reason)
 		}
 		os.Exit(1)
 	}
@@ -144,7 +144,7 @@ func cmdInstall(args []string) {
 	if len(g.Unresolved) > 0 {
 		fmt.Println("\n⚠️  Some dependencies could not be resolved:")
 		for _, u := range g.Unresolved {
-			fmt.Printf("  %s → %s: %s\n", u.Depender, u.Dep.Package, u.Reason)
+			fmt.Printf("  %s → %s: %s\n", u.Depender, u.Dep.Name(), u.Reason)
 		}
 		os.Exit(1)
 	}
@@ -269,7 +269,7 @@ func cmdGraph(args []string) {
 	if len(g.Unresolved) > 0 {
 		fmt.Fprintln(os.Stderr, "\n⚠️  Unresolved dependencies exist (not shown in graph):")
 		for _, u := range g.Unresolved {
-			fmt.Fprintf(os.Stderr, "  %s → %s: %s\n", u.Depender, u.Dep.Package, u.Reason)
+			fmt.Fprintf(os.Stderr, "  %s → %s: %s\n", u.Depender, u.Dep.Name(), u.Reason)
 		}
 	}
 }

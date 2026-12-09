@@ -155,7 +155,7 @@
 
 以下 5 项为初始审计误判：
 - CNNVD/CNVD/MISP 数据源实际已完整实现（spc_fetch.go 共 1000+ 行）
-- OSCAL 导入/导出均已实现（spc_fetch.go:1608 + oscal_export.go）
+- OSCAL 导入/导出均已实现（SPC `ImportOSCAL` + `internal/oscal`；导出经 `asscor export oscal` 子命令调用，见使用手册 §13.2，审计 U-53）
 - gRPC enabled 默认值 config.ini 确为 `false`（与白皮书一致）
 
 ### 已修复的差距

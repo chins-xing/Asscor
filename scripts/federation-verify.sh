@@ -50,7 +50,7 @@ MASTER_KERNEL_BIN="${MASTER_KERNEL_BIN:-/home/asc/asscor/bin/kernel}"
 MASTER_CLI_SOCK="${MASTER_CLI_SOCK:-/opt/asscor/asscor-cli.sock}"
 MASTER_LOG="${MASTER_LOG:-/var/log/asscor-kernel.log}"
 MASTER_FED_URL="${MASTER_FED_URL:-http://127.0.0.1:5099/federation/nodes}"
-# 端点已由 internal/federation 实现（master.go）：
+# 端点已由 extensions/federation 实现（master.go）：
 #   POST /federation/report —— 节点上报（带 X-Federation-Token）
 #   GET  /federation/nodes  —— 收集结果（带 X-Federation-Token；token 为空才免头）
 FED_TOKEN_HEADER="${FED_TOKEN_HEADER:-X-Federation-Token}"
@@ -645,7 +645,7 @@ else
   hint=""
   [ "$rc_cli" -ne 0 ] && hint="$hint CLI rc=$rc_cli（federation 插件未装载：kernel 需 -tags federation 重新构建并重启；或 CLI socket 路径不对）;"
   [ "$rc_curl" -ne 0 ] && hint="$hint curl rc=$rc_curl（:5099 未监听，或 token 头 '$FED_TOKEN_HEADER' 不匹配 → 检查 master.ini 的 token 与 listen_addr）;"
-  mark_fail "7) 主 kernel 没有列出节点:$missing_nodes ——$hint 端点/命令见 internal/federation/master.go（POST /federation/report、GET /federation/nodes）与 internal/cli/federation_commands.go（federation status）"
+  mark_fail "7) 主 kernel 没有列出节点:$missing_nodes ——$hint 端点/命令见 extensions/federation/master.go（POST /federation/report、GET /federation/nodes）与 extensions/federation/command.go（federation status）"
 fi
 
 # ---- 8) 三节点 prism 参数互不相同且与模板一致 -----------------------------

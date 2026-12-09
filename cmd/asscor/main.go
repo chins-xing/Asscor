@@ -20,6 +20,11 @@ import (
 var registeredASSCOrATTACKInit func(assessor *engine.Assessor, cfg *config.Config)
 
 func main() {
+	// `export` 是纯离线渲染子命令（OSCAL 导出），在配置加载与评估之前分发。
+	if len(os.Args) > 1 && os.Args[1] == "export" {
+		os.Exit(runExport(os.Args[2:]))
+	}
+
 	configPath := flag.String("config", "config.ini", "配置文件路径")
 	jsonOutput := flag.Bool("json", false, "以JSON格式输出")
 	flag.Parse()

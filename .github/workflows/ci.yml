@@ -39,13 +39,27 @@ jobs:
         run: |
           go build -tags "$MODULE_TAGS" ./cmd/kernel/
           go build -tags "checks" ./cmd/agent/
-          go build -tags "engine,checks,adapter,spc,attck_ext" ./cmd/asscor/
+          go build -tags "engine,checks,adapter,spc,attck_ext,oscal" ./cmd/asscor/
           # Offline comparison tool (cmd/edgecompare) / scenario collector (cmd/edgescen)
           # are ARC-only research tools: not present on main, so build them only when the
           # directory exists (keeps the workflow valid on both branches; each is behind
           # tags so the ./cmd/... wildcard would otherwise skip it).
           if [ -d cmd/edgecompare ]; then go build -tags "$MODULE_TAGS" ./cmd/edgecompare/; fi
           if [ -d cmd/edgescen ]; then go build -tags "$MODULE_TAGS" ./cmd/edgescen/; fi
+
+      # Secure mode is opt-in at build time (-tags securemode) and is NOT part of
+      # MODULE_TAGS, so without this step the TPM-bound kernel path is never
+      # compiled in CI (audit U-54). Build + test it here instead of shipping it
+      # in every release build.
+      - name: Build and test kernel in secure mode
+        run: |
+          go build -tags "securemode,$MODULE_TAGS" ./cmd/kernel/
+          go test -tags "securemode,$MODULE_TAGS" ./cmd/kernel/
+
+      # `asscor export oscal` is the only caller of internal/oscal (audit U-53):
+      # build the CLI with the oscal tag so the export path cannot rot unexercised.
+      - name: Test (standalone CLI — OSCAL export)
+        run: go test -tags "engine,checks,adapter,spc,attck_ext,oscal" ./cmd/asscor/
 
       - name: Test (no tags — kernel + always-compiled packages)
         run: go test ./internal/...
