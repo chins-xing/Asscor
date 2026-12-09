@@ -1,13 +1,13 @@
 package kernel
 
-import "github.com/chins-xing/asscor/internal/topology"
+import "github.com/chins-xing/asscor/internal/topology/topotypes"
 
 // 拓扑与传播层基础设施 — 微内核契约（M0 地基层）
 //
-// 本文件定义拓扑感知能力的微内核接口契约。类型定义在底层包
-// internal/topology（kernel 已依赖该包，见 locator.go），此处只声明
-// 接口，供 build-tag 可选模块实现与 kernel 侧消费，避免实现细节渗入
-// 内核。契约先于实现落地，供社区基于接口演进。
+// 本文件定义拓扑感知能力的微内核接口契约。类型定义在零依赖的
+// internal/topology/topotypes，实现（Registry）在 internal/topology；
+// 微内核只依赖类型包，不再 import 实现包（审查 R-1：纠正依赖倒置）。
+// 实现由 cmd/kernel 在装配期通过 SetTopologyLookup 注入。
 
 // TopologyInterface 是拓扑感知能力的微内核契约。
 //
@@ -22,7 +22,19 @@ type TopologyInterface interface {
 	RecordTopologyDetailed(hostID string, subnets []string, zone string)
 	DeleteTopology(hostID string)
 	GetTopology() map[string][]string
-	GetNode(hostID string) *topology.TopoNode
-	ListNodes() []*topology.TopoNode
-	Subscribe(handler func(topology.TopoEvent)) func()
+	GetNode(hostID string) *topotypes.TopoNode
+	ListNodes() []*topotypes.TopoNode
+	Subscribe(handler func(topotypes.TopoEvent)) func()
+}
+
+// topologySubnets 是注入的拓扑子网查询（实现走 internal/topology 的全局
+// Registry）。默认返回 nil —— 未装配时 locator 只是拿不到子网证据，不是
+// 错误；kernel 因此不必 import 拓扑实现包。
+var topologySubnets = func(string) []string { return nil }
+
+// SetTopologyLookup 由 cmd/kernel 在装配期调用，把实现层注入微内核。
+func SetTopologyLookup(f func(hostID string) []string) {
+	if f != nil {
+		topologySubnets = f
+	}
 }

@@ -23,6 +23,7 @@ import (
 	"github.com/chins-xing/asscor/internal/logger"
 	"github.com/chins-xing/asscor/internal/resilience"
 	"github.com/chins-xing/asscor/internal/securemode"
+	"github.com/chins-xing/asscor/internal/topology"
 	"github.com/chins-xing/asscor/internal/version"
 )
 
@@ -236,6 +237,11 @@ func main() {
 
 	k := kernel.NewKernel()
 	k.SetConfigObj(cfg)
+
+	// 审查 R-1：拓扑实现通过装配期注入，微内核不再 import 拓扑实现包。
+	kernel.SetTopologyLookup(func(hostID string) []string {
+		return topology.GetTopology()[hostID]
+	})
 
 	k.SetConfig("config_path", resolvedConfigPath)
 	k.SetConfig("listen_addr", *listenAddr)
