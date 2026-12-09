@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -106,11 +107,18 @@ func readInput(path string) ([]byte, error) {
 		if err != nil {
 			return nil, fmt.Errorf("读 stdin: %w", err)
 		}
-		return raw, nil
+		return trimBOM(raw), nil
 	}
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("读 %s: %w", path, err)
 	}
-	return raw, nil
+	return trimBOM(raw), nil
+}
+
+// trimBOM drops a leading UTF-8 BOM. Windows editors (记事本 / PowerShell 5.1
+// 的 Set-Content -Encoding UTF8) add one, and encoding/json rejects it as
+// "invalid character 'ï'".
+func trimBOM(raw []byte) []byte {
+	return bytes.TrimPrefix(raw, []byte("\xef\xbb\xbf"))
 }

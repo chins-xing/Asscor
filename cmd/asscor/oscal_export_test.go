@@ -15,13 +15,20 @@ import (
 	"github.com/chins-xing/asscor/internal/oscal"
 )
 
-// writeJSON marshals v into dir/name and returns the path.
-func writeJSON(t *testing.T, dir, name string, v interface{}) string {
+// mustMarshal marshals v for the fixtures below.
+func mustMarshal(t *testing.T, v interface{}) []byte {
 	t.Helper()
 	data, err := json.Marshal(v)
 	if err != nil {
-		t.Fatalf("marshal %s: %v", name, err)
+		t.Fatalf("marshal: %v", err)
 	}
+	return data
+}
+
+// writeJSON marshals v into dir/name and returns the path.
+func writeJSON(t *testing.T, dir, name string, v interface{}) string {
+	t.Helper()
+	data := mustMarshal(t, v)
 	path := filepath.Join(dir, name)
 	if err := os.WriteFile(path, data, 0o644); err != nil {
 		t.Fatalf("write %s: %v", name, err)
@@ -176,5 +183,36 @@ func TestRunExportRejectsBadUsage(t *testing.T) {
 	in := writeJSON(t, dir, "r.json", &model.AssessmentResult{HostID: "h", Timestamp: time.Now()})
 	if rc := runExport([]string{"oscal", "-input", in, "-record", in}); rc != 2 {
 		t.Errorf("runExport with both inputs rc = %d, want 2", rc)
+	}
+}
+
+// TestRunExportToleratesUTF8BOM covers Windows-editor output: a UTF-8 BOM on
+// the JSON document must not turn into "invalid character 'ï'".
+func TestRunExportToleratesUTF8BOM(t *testing.T) {
+	dir := t.TempDir()
+	result := &model.AssessmentResult{
+		HostID:    "host-bom",
+		Timestamp: time.Date(2026, 12, 10, 8, 0, 0, 0, time.UTC),
+	}
+	input := filepath.Join(dir, "bom.json")
+	data := append([]byte("\xef\xbb\xbf"), mustMarshal(t, result)...)
+	if err := os.WriteFile(input, data, 0o644); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	output := filepath.Join(dir, "oscal.json")
+
+	if rc := runExport([]string{"oscal", "-input", input, "-output", output}); rc != 0 {
+		t.Fatalf("runExport rc = %d, want 0 (BOM must be tolerated)", rc)
+	}
+	raw, err := os.ReadFile(output)
+	if err != nil {
+		t.Fatalf("read output: %v", err)
+	}
+	var doc oscal.OSCALAssessmentResults
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if !strings.Contains(doc.UUID, "host-bom") {
+		t.Errorf("document uuid = %q, want host-bom", doc.UUID)
 	}
 }
