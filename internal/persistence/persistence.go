@@ -111,6 +111,7 @@ type Module struct {
 	cfg *config.Config
 
 	mu            sync.Mutex
+	dashboardMu   sync.Mutex
 	dataDir       string
 	writers       map[string]*jsonlWriter
 	flushTicker   *time.Ticker
@@ -336,14 +337,29 @@ func (m *Module) WriteDashboardReport(report *kernel.DashboardReport) error {
 	}
 
 	path := filepath.Join(m.dataDir, "latest-assessment.json")
-	tmpPath := path + ".tmp"
-	if err := os.WriteFile(tmpPath, data, 0600); err != nil {
+	// 固定的 "<path>.tmp" 会让并发写互相踩：一个 rename 把临时文件消费掉后，
+	// 另一个 rename 报 ENOENT（Lab 2026-12-10 观察到 "dashboard rename: ...
+	// no such file or directory" 每 ~35 分钟一次；Windows 上表现为共享冲突）。
+	// 每次写用独立临时文件，再原子 rename 覆盖；rename 在 Windows 上并发替换
+	// 同一目标仍会失败，故用 dashboardMu 串行化整个「写 + 替换」。
+	m.dashboardMu.Lock()
+	defer m.dashboardMu.Unlock()
+	tmpFile, err := os.CreateTemp(m.dataDir, ".latest-assessment-*.tmp")
+	if err != nil {
+		return fmt.Errorf("dashboard write tmp: %w", err)
+	}
+	tmpPath := tmpFile.Name()
+	if _, err := tmpFile.Write(data); err != nil {
+		tmpFile.Close()
+		os.Remove(tmpPath)
+		return fmt.Errorf("dashboard write tmp: %w", err)
+	}
+	if err := tmpFile.Close(); err != nil {
+		os.Remove(tmpPath)
 		return fmt.Errorf("dashboard write tmp: %w", err)
 	}
 	if err := os.Rename(tmpPath, path); err != nil {
-		if rmErr := os.Remove(tmpPath); rmErr != nil {
-			logger.WithComponent("persistence").Warn("dashboard tmp cleanup failed", "path", tmpPath, "error", rmErr)
-		}
+		os.Remove(tmpPath)
 		return fmt.Errorf("dashboard rename: %w", err)
 	}
 	if m.kc != nil && m.kc.Extensions() != nil {

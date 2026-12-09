@@ -3,6 +3,12 @@
 package persistence
 
 import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -55,5 +61,58 @@ func TestPersistenceInterface_Completeness(t *testing.T) {
 	dir := pm.DataDir()
 	if dir == "" {
 		t.Error("DataDir should not be empty")
+	}
+}
+
+// TestWriteDashboardReportConcurrentWriters reproduces the lab symptom
+// "dashboard rename: ... no such file or directory" (2026-12-10): the writer
+// used one fixed ".tmp" name, so concurrent assessments landed on the same
+// temp file — one rename consumed it and the other failed with ENOENT. On
+// Windows the same race shows up as a sharing violation at open or rename.
+func TestWriteDashboardReportConcurrentWriters(t *testing.T) {
+	dir := t.TempDir()
+	pm := New(dir)
+
+	const workers, rounds = 8, 25
+	var wg sync.WaitGroup
+	errs := make(chan error, workers*rounds)
+	for w := 0; w < workers; w++ {
+		wg.Add(1)
+		go func(w int) {
+			defer wg.Done()
+			for r := 0; r < rounds; r++ {
+				rep := &kernel.DashboardReport{
+					SchemaVersion: "1.0",
+					GeneratedAt:   time.Now(),
+					HostID:        fmt.Sprintf("h%d", w),
+				}
+				for i := 0; i < 50; i++ {
+					rep.Checks = append(rep.Checks, kernel.CheckDetail{
+						CheckID: fmt.Sprintf("C-%d", i),
+						Detail:  strings.Repeat("x", 200),
+					})
+				}
+				if err := pm.WriteDashboardReport(rep); err != nil {
+					errs <- err
+				}
+			}
+		}(w)
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Errorf("concurrent WriteDashboardReport: %v", err)
+	}
+
+	raw, err := os.ReadFile(filepath.Join(dir, "latest-assessment.json"))
+	if err != nil {
+		t.Fatalf("latest-assessment.json: %v", err)
+	}
+	var got kernel.DashboardReport
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatalf("latest-assessment.json is not valid JSON: %v", err)
+	}
+	if !strings.HasPrefix(got.HostID, "h") {
+		t.Errorf("host_id = %q, want one of the concurrent writers", got.HostID)
 	}
 }

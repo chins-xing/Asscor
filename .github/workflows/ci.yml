@@ -61,6 +61,24 @@ jobs:
       - name: Test (standalone CLI — OSCAL export)
         run: go test -tags "engine,checks,adapter,spc,attck_ext,oscal" ./cmd/asscor/
 
+      # The 4 TestRealTPM* tests skip without a TPM, so without this step the
+      # TPM seal/unseal, kernel-binding, PCR-policy and quote paths never run in
+      # CI (audit U-55). swtpm gives the runner a software TPM; the exact
+      # commands below were verified against the lab's swtpm on 2026-12-10.
+      - name: TPM tests (swtpm)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq swtpm
+          mkdir -p /tmp/swtpm-state
+          swtpm socket --tpm2 --tpmstate dir=/tmp/swtpm-state \
+            --server type=unixio,path=/tmp/swtpm-asc.sock \
+            --flags not-need-init,startup-clear &
+          for _ in $(seq 1 50); do [ -S /tmp/swtpm-asc.sock ] && break; sleep 0.1; done
+          ASSCOR_TPM_PATH=/tmp/swtpm-asc.sock \
+            go test ./internal/securemode -run 'TestRealTPM' -v
+          ASSCOR_TPM_PATH=/tmp/swtpm-asc.sock ASSCOR_TPM_PCRS=23 \
+            go test ./internal/securemode -run 'TestRealTPMPCRPolicyRejectsChange' -v
+
       - name: Test (no tags — kernel + always-compiled packages)
         run: go test ./internal/...
 
