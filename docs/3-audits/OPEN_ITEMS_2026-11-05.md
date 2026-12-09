@@ -2,8 +2,9 @@
 
 > **范围说明（2026-11-30）**：本文只统计 2026-11-27 结案时的旧欠账，`open=0` 不代表新路线图完成；LayeredGraph、Secure Mode TPM 等后续工作见各自专题文档；SRD-DYN 仅属于 ARC，main 不含其代码/文档。
 
-> **当前 open 项：0。** 2026-11-27 旧欠账仍为 0（3 项完成、5 项延后、2 项接受/不做），其余 30 项此前已完成/已验证；
+> **当前 open 项：4。** 2026-11-27 旧欠账仍为 0（3 项完成、5 项延后、2 项接受/不做），其余 30 项此前已完成/已验证；
 > 2026-12-08 分支资产清点 4 项已全部收口：**M-3 已修复**，**M-1、M-2、M-4 已裁定关闭**（见下）。main 不含 I-* 项——TPM 与完整性代码只在 ARC。
+> 2026-12-08 架构依赖与文档一致性新增 **R-1～R-4 共 4 项未关闭**。
 
 ## 结案决定（剩余 10 项）
 
@@ -20,7 +21,7 @@
 | B5 | 可选 | **关闭（不做）** | securemode 审计可用“不含 securemode tag 的 agent”构建替代，非产品缺陷 |
 | L-2 | 架构 | **延后** | 大包拆分与 A5/A7 同属长期重构；**打包重构启动**时统一评估 |
 
-## 2026-12-08 分支资产清点新增（未关闭）
+## 2026-12-08 分支资产清点（已全部收口）
 
 清点基线：`main` = `6ddcb2f`、ARC = `7bb202a`，分叉点 `df8342e`（2026-09-12）。
 
@@ -31,6 +32,17 @@
 | M-3 | 分支治理 | **已修复**（2026-12-08） | 门禁脚本 `scripts/check-main-base-consistency.sh` 与 `scripts/main-base-drift-manifest.txt` 已进 main；登记 87 条（25 条既有 + 38 条 TPM 回滚 + 16 条 SRD-DYN + 8 条 I-1/I-2/I-4/I-8 修复）。底座集合同日扩到 `cmd` 全量 + `extensions`——原集合漏掉这两处，联邦快照的 kernel binding 上报漂移此前不可见（扩集合后立刻报出 2 条）。实跑 `=> 黄`（exit 3）：清单外漂移 0、登记失效 0、87 条两侧均与登记一致。同时修掉反向检查把 ARC/main 读反的假红——修复前从 main 工作区跑会报 76 条「登记失效」，现与正向逐条一致 | 正向（ARC 工作区）与反向（main 工作区）两次实跑；`MANIFEST=... bash scripts/check-main-base-consistency.sh` |
 | M-4 | 分支治理 | **已裁定（关闭）** | 与 M-3 同一产物：77 条差异（含本条列出的 5 个文件）已全部在 `scripts/main-base-drift-manifest.txt` 登记，逐条写明「ARC-only / 研究接线」理由；是否晋升改为按 manifest 逐条裁定，不再依赖「没有登记表」的口头状态 | 见 M-3 的实跑证据 |
 
+## 2026-12-08 架构依赖与文档一致性（新增）
+
+清点基线：ARC @ `a325693`；`go list` 全 tag 73 包 / 227 条内部 import 边，无环。两条架构项在 main 上同样成立（`main:internal/kernel/locator.go` 同样调 `topology.GetTopology()`）。
+
+| ID | 类别 | 状态 | 摘要 | 证据 |
+|---|---|---|---|---|
+| R-1 | 架构 | **未修复** | 依赖倒置：微内核直接依赖拓扑实现包——`kernel/locator.go` 调 `topology.GetTopology()`，`kernel/topo_types.go` 接口签名用 `topology.TopoNode`。应由 kernel 定义 `TopologyProvider`、topology 实现之，否则拓扑层每次改动都会动到微内核接口面 | `git grep -n "topology\." -- internal/kernel/` |
+| R-2 | 架构 | **未修复** | 编译面偏大：`internal/engine` 同时依赖 `internal/kernel`（仅取类型别名）、`internal/adapter`、`internal/checks` 三个具体包，评分编排无法只按契约编译 | `internal/engine/assessor.go` 顶部别名段；`go list -deps` |
+| R-3 | 文档 | **未修复** | 白皮书差距表 4 条已与代码不符且未回写：CTI「完全 stub」→ `internal/cti/cti.go:227` 已有真实 `http.Client` + `client.Do`；Archival「完全未实现」→ `internal/persistence/persistence.go:606` tar+gzip；SIEM outbound「完全未实现」→ `internal/kernel/siem_push.go`；Federation「未实现」→ 已随扩展落地 | 逐条见左列代码位置 |
+| R-4 | 文档 | **未修复** | 债务清单两条仍成立但未登记进本清单：`.gitattributes` 只覆盖 `*.sh`，Go 行尾策略仍待定案；L2 冷存储 SQLite 仍未实现（全仓无 sqlite 依赖） | `.gitattributes` 现状；`git grep -rl sqlite -- *.go go.mod` |
+
 ## 完成统计
 
 - 已完成 / 已验证：**33 项**
@@ -38,7 +50,8 @@
 - 关闭（不做）：2 项（B4、B5）
 - 延后（带触发条件）：7 项（A1、A3、A5、A7、B1、B2、L-2）
 - 分支治理：4 项（M-1～M-4），已修复 1 项（M-3），已裁定 3 项（M-1、M-2、M-4）
-- **open：0**
+- 架构与文档新增：4 项（R-1～R-4），均未修复
+- **open：4**（R-1～R-4）
 
 ---
 
