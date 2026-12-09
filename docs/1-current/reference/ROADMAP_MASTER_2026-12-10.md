@@ -54,7 +54,7 @@
 |---|---|---|---|---|---|
 | U-17 | §6.1 / O-1 | Federation 从未实际运行（无 5099、无 federation-mod） | 已核实 | 多节点可复现部署；节点发现/身份/汇总/退出重入全部有运行证据 | 待决策 |
 | U-18 | §6.1 / O-2 | 两条互不相通的评估集群（VM910 vs CT930-932），数据不汇总 | 已核实 | 明确"单机多实例"还是"联邦"，二选一后消除歧义 | 待决策 |
-| U-19 | §6.2 / O-4 | 签名器未初始化 + 线上二进制无 I-1 | 已定位并直接取证（2026-12-10）：`/data/latest-assessment.json` **无 `signature` 键**（`config` 为 `integrity_sign=true`）；线上 kernel 二进制 12-03，早于 I-1/I-2 修复（12-08）。新内核已构建并 staged 验证（默认模式、独立 data_dir：`assess` 产出 64 位十六进制 `signature`，`VerifyDocument`=OK，篡改副本=signature mismatch）；现网替换被 **secure mode 二进制哈希绑定**拒绝（bound=旧 sha），需 run-mode 密码执行 `mode exit` → 换二进制 → `mode enter`（或 `mode rebind`） | 重建部署后 `latest-assessment.json` 带签名且可验；篡改可检出 | 待窗口（需 run-mode 密码） |
+| U-19 | §6.2 / O-4 | 签名器未初始化 + 线上二进制无 I-1 | **已关闭**（2026-12-10，用户授权为纯实验场景临时退出 secure mode）：新内核 `0de3cde2…` 已上线，`/data/latest-assessment.json` 带 64 位十六进制 `signature`，`VerifyDocument`=OK；改写 `final_score` 的副本=`signature mismatch`；上线后不再出现 `dashboard rename` 错误。secure mode 状态与旧二进制均已备份（`/var/lib/asscor/securemode-off-20261210/`、`bin/kernel.bak-20261210-u19`） | 重建部署后 `latest-assessment.json` 带签名且可验；篡改可检出 | **已关闭** |
 | U-20 | §6.4 / O-7 | SIEM 出站 `wazuh.internal` 解析失败，每轮评估报错 | 已核实 | 指向真实主机或显式关闭；告警不再刷屏 | 待决策 |
 | U-21 | §6.5 / O-8 | 部署路径与文档不一致（`~/asscor/data` 空壳，真实 `/data`） | 已核实（2026-12-10）：systemd `ExecStart --config /home/asc/asscor/etc/kernel.ini`（该明文不存在）；进程 cwd 为 `/`，相对 `data/` 即 `/data`（真实写入）；`/var/lib/asscor/latest-assessment.json` 停在 11-30 | 部署文档写真实路径；新环境按文档可跑通 | 可执行 |
 | U-22 | §6.3 / O-6 | Agent 事件持久化"断档" | **已否证**：仅在注册/超时时写，期间无事件属正常 | 无需处理，保留结论 | 已否证 |
@@ -110,7 +110,7 @@
 | U-47 | I-6 | `agent_hash` 上报后不比对 | 可执行（需 agent 升级） |
 | U-48 | I-7 | 联邦 HMAC 不证明分数与 facts 一致 | 待决策 |
 | U-49 | I-10 | 停机依赖下一次心跳，非即时推送 | 可执行（需协议改动） |
-| U-50 | O-3 | systemd unit 指向的明文 config 不存在（仅 `.enc`；2026-12-10 实测 kernel 以 secure mode run 运行，日志提示 `mode unlock --password`；`/etc/asscor/` 不存在） | 待窗口 |
+| U-50 | O-3 | systemd unit 指向的明文 config 不存在（仅 `.enc`；2026-12-10 实测 kernel 以 secure mode run 运行，日志提示 `mode unlock --password`；`/etc/asscor/` 不存在） | **已关闭**（明文 `kernel.ini` 已补，只钉 `[global] data_dir=/data`；ExecStart 指向的文件存在；secure mode 临时退出） |
 | U-51 | M-2 | main 154 个迁移前旧文档冻结未迁移 | 已裁定（冻结） |
 | U-52 | R-4 剩余 | `.gitattributes` Go 行尾 | **已修复**（2026-12-10 选型 A） |
 
@@ -144,12 +144,16 @@
 | U-55 | CI 新增 `TPM tests (swtpm)` 步骤：apt 安装 swtpm → unix socket → `TestRealTPM*`，PCR 策略用 `ASSCOR_TPM_PCRS=23` 单独跑；实验室内用**同一组命令**对 PVE 的 swtpm 实测 | 4 条全 PASS（含 PCR 策略）；`./securemode.test`（linux/amd64，跨编译）在 PVE 全套绿（53s） |
 | U-59 | `syncFile` 改为可注入变量，`TestVaultEncryptFileSyncsPlaintextFirst` 不再依赖 uid/0444（root 下也执行），断言错误含 `sync`、明文未变、无 `.enc` | 同名测试在 Windows 与 PVE Linux 均 PASS |
 | 额外（Lab 2026-12-10 发现） | kernel 日志每 ~35 分钟一条 `dashboard rename: ... no such file`：`latest-assessment.json` 用固定 `.tmp` 名，并发写互相踩。改为 `CreateTemp` 唯一临时文件 + `dashboardMu` 串行替换 | `TestWriteDashboardReportConcurrentWriters`（修复前 Windows 稳定失败；修复后 `-count=5` 通过） |
+| U-19 | 新内核（`federation,federation_proc,securemode,<MODULE_TAGS>`，sha `0de3cde2…`）上线；按用户授权临时退出 secure mode（状态备份见下），补明文 `kernel.ini` | 现网 `assess` → `signature` 64 位十六进制；`u19verify`=`VERIFY_OK`；改 `final_score` 副本=`VERIFY_FAIL: signature mismatch`；上线后 `dashboard rename` 计数 0 |
+| U-50 | `/home/asc/asscor/etc/kernel.ini` 补为 3 行明文（`[global] data_dir=/data`），systemd `ExecStart` 指向的文件真实存在 | 重启后无 `cannot load config`；评估写入仍落 `/data/latest-assessment.json` |
+
+> **secure mode 恢复材料**（U-19/U-50 关闭时的临时变更）：`/var/lib/asscor/securemode-off-20261210/` 保存 `.asscor-mode`、`.asscor-pw`、`.asscor-secrets.enc`、`kernel.ini.enc`、`securemode-kernel.tpm`；旧内核在 `bin/kernel.bak-20261210-u19`。恢复需旧 run-mode 密码并 `mode enter --password`（重新绑定新二进制哈希）。
 
 ### 9.6 Lab 2026-12-10 新发现（未关闭）
 
 | ID | 项 | 证据 | 影响 | 归属 |
 |---|---|---|---|---|
-| U-61 | **评估盘被快照填满**：`/data/snapshots` 24 条 × ~550 MB 占满 20 GB 根盘（`pruneSnapshots(dir, 24)` 只按条数、不看容量），盘满后持久化写入失败 | `df -h /` = 100%（103 MB 可用）；`du -x -d2 /data` snapshots 12.8 GB；`internal/persistence/persistence.go:584` | 保留策略与容量脱钩；盘满时评估落盘静默失败（`/var/lib/asscor/latest-assessment.json` 停在 11-30，真实写入在 cwd 相对的 `data/`） | 可执行（按容量修剪 + 低空间告警）；保留窗口本身待决策 |
+| U-61 | **评估盘被快照填满**：`/data/snapshots` 24 条 × ~550 MB 占满 20 GB 根盘（`pruneSnapshots(dir, 24)` 只按条数、不看容量），盘满后持久化写入失败 | `df -h /` = 100%（103 MB 可用）；`du -x -d2 /data` snapshots 12.8 GB；`internal/persistence/persistence.go:584`。2026-12-10 已备份（`/root/asscor-snapshots-old-20261210.tar.zst`，sha `b1c42d5d…` + 宿主机副本）并删除 21 条旧快照（100%→43%），保留策略未改 | 保留策略与容量脱钩；盘满时评估落盘静默失败（`/var/lib/asscor/latest-assessment.json` 停在 11-30，真实写入在 cwd 相对的 `data/`） | 可执行（按容量修剪 + 低空间告警）；保留窗口本身待决策 |
 | U-62 | **两个内核实例互相抢 CLI socket**：`NewCLIModule` 写死 `/opt/asscor/asscor-cli.sock`，`serveCLI` 先 `os.Remove` 再 bind ⇒ 新实例会把正在服务的 socket 摘掉，旧内核 CLI 失联到重启；`ASSCOR_CLI_SOCKET` 因此是死配置 | Lab 2026-12-10 实测（staging 内核启动后现网 CLI `connection refused`）；`internal/cli/module.go:555`、`internal/cli/socket.go:37-43` | 同机第二实例/滚动升级会打断管理面 | **已修复**（`listenSocket` 先探测，拒绝替换活监听；env 生效；3 条 linux 单测） |
 
 ## 10. 阶段计划
