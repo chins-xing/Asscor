@@ -9,3 +9,10 @@
 # 作用域刻意只到 shell 脚本：Go 文件的行尾是否归一留给维护者决定（既有 CRLF 的旧文件
 # 会让 `gofmt -l` 假报，改动面比本任务大）。
 *.sh text eol=lf
+
+# Go 源码同样固定为 LF（2026-12-10，审查 R-4 选型 A）。
+#
+# 背景：仓库里 .go 已全部是 LF（git ls-files --eol 显示 660/660 为 i/lf），
+# 但 core.autocrlf=true 会在 Windows 检出时转成 CRLF，于是 gofmt -l 把
+# 1825 个文件误报为"需要格式化"。声明本规则后检出即 LF，仓库内容不变。
+*.go text eol=lf
