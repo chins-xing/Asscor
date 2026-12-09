@@ -2,7 +2,7 @@
 
 > **范围说明（2026-11-30）**：本文只统计 2026-11-27 结案时的旧欠账，`open=0` 不代表新路线图完成；LayeredGraph、Secure Mode TPM 等后续工作见各自专题文档；SRD-DYN 仅属于 ARC，main 不含其代码/文档。
 
-> **当前 open 项：14。** 其中 2026-11-27 旧欠账仍为 0（3 项完成、5 项延后、2 项接受/不做）。
+> **当前 open 项：13。** 其中 2026-11-27 旧欠账仍为 0（3 项完成、5 项延后、2 项接受/不做）。
 > 2026-12-07 完整性 10 项：**4 项已修复**（I-1、I-2、I-4、I-8），**6 项延后**（I-3、I-5、I-6、I-7、I-9、I-10）。
 > 2026-12-08 分支治理 4 项：**1 项已修复**（M-3），**3 项已裁定关闭**（M-1、M-2、M-4）。
 > 2026-12-08 架构依赖与文档一致性新增 **R-1～R-4 共 4 项未关闭**。
@@ -58,7 +58,7 @@
 | ID | 类别 | 状态 | 摘要 | 证据 |
 |---|---|---|---|---|
 | R-1 | 架构 | **已修复**（2026-12-10） | 拓扑数据类型下沉到零依赖的 `internal/topology/topotypes`（`TopoNode`/`TopoLink`/`TopoPolicyRule`/`TopoEdge`/`TopoEvent`/`TopoEventType`），`internal/topology` 保留别名故既有引用零改动；微内核只 import `topotypes`，子网查询改为装配期注入 `SetTopologyLookup`（`cmd/kernel` 注入 `topology.GetTopology`）。`git grep '"internal/topology"' -- internal/kernel/` 现在为空 | 全 tag 构建通过；`TestTopologyLookupInjection` 覆盖未注入/nil 注入/正常注入；kernel+topology+engine+comms 测试通过 |
-| R-2 | 架构 | **未修复** | 编译面偏大：`internal/engine` 同时依赖 `internal/kernel`（仅取类型别名）、`internal/adapter`、`internal/checks` 三个具体包，评分编排无法只按契约编译 | `internal/engine/assessor.go` 顶部别名段；`go list -deps` |
+| R-2 | 架构 | **已修复**（2026-12-10，前提被实测修正） | 内置检查项改为装配期注入（`engine.SetCheckProvider(checks.GetAll)`），`internal/engine` 的直接内部依赖 **6→5**（去掉 `checks`），行为不变且有 `TestSetCheckProvider` 覆盖。**但原判断「编译面偏大」被实测否定**：传递包数只从 **208 → 207**——checks 的 113 个包与 kernel/adapter 已引入的几乎完全重叠。真正的耦合是直接依赖而非传递依赖；`kernel` 仍以类型别名形式被依赖（契约单一来源，属有意设计） | `go list -deps -tags engine ./internal/engine`（207）；全量重编译 5.4s |
 | R-3 | 文档 | **已修复**（2026-12-10） | 差距表 5 条失据项已在表内标注并补进「复核记录」：CTI stub → `internal/cti/cti.go:227` 真实 `http.Client`；Archival → `persistence.go:606` tar+gzip + `backupLoop`；SIEM outbound → `internal/kernel/siem_push.go`；Federation → `extensions/federation` 已落地；L2 SQLite → **规格已变更为 HistoricalStore**，不再要求 SQLite | `docs/3-audits/WHITEPAPER_GAP_ANALYSIS.md` 复核记录 #3/#4/#7/#10/#11 |
 | R-4 | 文档 | **已修复**（2026-12-10） | ①L2 SQLite 一条**作废**：白皮书已把 L2 规格改成 `HistoricalStore`，`internal/historicalstore` 已实现并被 persistence 引用；②`.gitattributes` 按选型 A 增加 `*.go text eol=lf`。仓库内 blob 本来就是 LF（`git ls-files --eol` 660/660 为 i/lf），renormalize 后暂存区零变化；效果是检出即 LF——本机 `gofmt -l` 从 **1825** 条假阳性降到 **0**（并顺带暴露并修掉 2 处真实格式问题） | `git ls-files --eol -- "*.go"`（w/crlf 0）；tracked `gofmt -l` 计数 0 |
 
@@ -103,7 +103,7 @@
 - 现网审计新增：8 项（O-1～O-8），均未修复
 - SRD-DYN 验证新增：3 项（S-1～S-3）
 - 2026-12-10 关闭：R-3（文档失据已回写）、O-6（误报，事件流为空属正常）
-- **open：14**（I-3/I-5/I-6/I-7/I-10 延后 + R-2 + O-1～O-4、O-7、O-8 + S-2、S-3）
+- **open：13**（I-3/I-5/I-6/I-7/I-10 延后 + O-1～O-4、O-7、O-8 + S-2、S-3）
 
 ---
 
