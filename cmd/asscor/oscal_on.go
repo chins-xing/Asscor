@@ -67,6 +67,10 @@ func runExport(args []string) int {
 			fmt.Fprintf(os.Stderr, "asscor export oscal: 解析记录 %s: %v\n", path, err)
 			return 1
 		}
+		if rec.HostID == "" {
+			fmt.Fprintf(os.Stderr, "asscor export oscal: %s 缺少 host_id，无法作为 AssessmentRecord 导出\n", path)
+			return 1
+		}
 		doc, err = oscal.ExportOSCALFromRecord(&rec, *format)
 	} else {
 		var result model.AssessmentResult

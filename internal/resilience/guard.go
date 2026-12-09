@@ -11,8 +11,9 @@ import (
 )
 
 // incidentReport is a structured record of a panic or fatal error captured
-// by the resilience guard. It is HMAC-signed via the integrity module so
-// tampering can be detected in forensic analysis.
+// by the resilience guard. It is logged for forensic analysis; it is not
+// signed (incidents carry no signature consumer — audit U-56 removed the
+// placeholder signing bridge that never signed anything).
 type incidentReport struct {
 	Module    string    `json:"module"`
 	Op        string    `json:"op"`
