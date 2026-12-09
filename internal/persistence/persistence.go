@@ -31,6 +31,11 @@ type jsonlWriter struct {
 	buf  *bufio.Writer
 	path string
 	day  int
+
+	// JSONL 哈希链（审查 I-9）：chain 由 ASSCOR_JSONL_CHAIN=1 打开，
+	// lastHash 是上一行的 _chain_hash，跨日轮转与进程重启都接续。
+	chain    bool
+	lastHash string
 }
 
 func (w *jsonlWriter) write(data []byte) error {
@@ -63,8 +68,19 @@ func (w *jsonlWriter) write(data []byte) error {
 		w.file = f
 		w.buf = bufio.NewWriterSize(f, 4096)
 		w.day = today
+		// 进程重启后从文件尾部接续链
+		if w.chain && w.lastHash == "" {
+			w.lastHash = tailChainHash(dated)
+		}
 	}
 
+	if w.chain {
+		chained, next, cerr := chainLine(data, w.lastHash)
+		if cerr != nil {
+			return cerr
+		}
+		data, w.lastHash = chained, next
+	}
 	_, err := w.buf.Write(append(data, '\n'))
 	if err != nil && w.file != nil {
 		w.buf.Flush()
@@ -380,7 +396,7 @@ func (m *Module) getOrCreateWriter(dataset string) *jsonlWriter {
 	}
 
 	filePath := filepath.Join(m.dataDir, dataset+".jsonl")
-	w := &jsonlWriter{path: filePath}
+	w := &jsonlWriter{path: filePath, chain: chainEnabled()}
 	m.writers[dataset] = w
 	return w
 }
