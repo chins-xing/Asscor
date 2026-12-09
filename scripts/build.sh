@@ -49,7 +49,9 @@ for entry in "${BINARIES[@]}"; do
             ;;
         cmd/federation-mod) TAGS="" ;;
         cmd/agent) TAGS="checks" ;;
-        cmd/asscor) TAGS="engine,checks,adapter,spc,attck_ext" ;;
+        # oscal：`asscor export oscal` 需要 internal/oscal（审计 U-53），故随
+        # 独立 CLI 一起编译；内核的可选模块集合（MODULE_TAGS）不受影响。
+        cmd/asscor) TAGS="engine,checks,adapter,spc,attck_ext,oscal" ;;
         cmd/edgescen) TAGS="${MODULE_TAGS}" ;;
     esac
     go build \

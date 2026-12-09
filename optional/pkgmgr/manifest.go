@@ -53,6 +53,15 @@ type DepEntry struct {
 	Ref      string `json:"ref"`
 }
 
+// Name is the dependency's display name: the package name, or the repo when
+// the dependency is external.
+func (d DepEntry) Name() string {
+	if d.Package != "" {
+		return d.Package
+	}
+	return d.Repo
+}
+
 // ConflictEntry declares incompatibilities.
 type ConflictEntry struct {
 	Package  string `json:"package"`
@@ -195,12 +204,15 @@ func ResolveDependencies(rootDir string) (*DependencyGraph, error) {
 	for _, pkg := range localPkgs {
 		for _, dep := range pkg.Deps {
 			if dep.Repo != "" {
-				// External repo dependency — check if target dir exists
-				targetDir := dep.Repo // placeholder: actual target would be derived
-				_ = targetDir
-				g.Edges = append(g.Edges, DepEdge{
-					From: pkg.Name, To: dep.Repo,
-					Version: dep.Ref, Optional: dep.Optional,
+				// 只有 external_sources 段有落盘目标（fetcher.go 按 Target
+				// 克隆）；dependencies 段没有 target，也没有实现抓取。以前把
+				// dep.Repo 当作目标目录记一条边就当作解析成功，install 会报告
+				// 成功却没装到任何位置（审计 U-57）。这里改为显式未解析，
+				// 由 resolve/install 以非零退出码暴露。
+				g.Unresolved = append(g.Unresolved, UnresolvedDep{
+					Depender: pkg.Name,
+					Dep:      dep,
+					Reason:   "repo dependency has no install target; declare it under external_sources with a target",
 				})
 				continue
 			}

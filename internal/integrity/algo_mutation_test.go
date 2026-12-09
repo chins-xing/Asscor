@@ -34,7 +34,10 @@ func TestVerifyAlgoDetectsMutation(t *testing.T) {
 	// slice whose backing array we can touch; this simulates runtime memory
 	// tampering with the algorithm constants.
 	if len(ssam.DefaultWeights) == 0 {
-		t.Skip("no default weights to mutate")
+		// Fail rather than skip: an empty default weight set means the
+		// algorithm baseline this test guards no longer exists, and a skip
+		// would report the defence as passing without running it (audit U-58).
+		t.Fatal("ssam.DefaultWeights is empty — the algorithm baseline is missing, so mutation detection cannot be exercised")
 	}
 	w := &ssam.DefaultWeights[len(ssam.DefaultWeights)-1]
 	orig := w.Weight

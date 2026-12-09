@@ -3,8 +3,8 @@
 package main
 
 import (
-	"github.com/chins-xing/asscor/internal/config"
 	"github.com/chins-xing/asscor/internal/checks"
+	"github.com/chins-xing/asscor/internal/config"
 	"github.com/chins-xing/asscor/internal/engine"
 	ascorprism "github.com/chins-xing/asscor/internal/engine/prism"
 	"github.com/chins-xing/asscor/internal/engine/ssam"

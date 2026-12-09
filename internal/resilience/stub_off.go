@@ -14,12 +14,6 @@ func Guard(module string, op string, fn func() error) error { return fn() }
 // GuardGo runs fn in a goroutine without panic recovery.
 func GuardGo(module string, op string, fn func()) { go fn() }
 
-// SignCallback is unused in the no-op build.
-var SignCallback func(payload string)
-
-// SetSignCallback is a no-op.
-func SetSignCallback(fn func(payload string)) {}
-
 // RecordFailure is a no-op.
 func RecordFailure(module string, err error) {}
 
