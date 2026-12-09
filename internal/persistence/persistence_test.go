@@ -222,4 +222,20 @@ func TestWriteDashboardReportConcurrentWriters(t *testing.T) {
 	if !strings.HasPrefix(got.HostID, "h") {
 		t.Errorf("host_id = %q, want one of the concurrent writers", got.HostID)
 	}
+	// Windows 上刚写完的文件偶尔仍被 Defender/索引器占着，TempDir 的
+	// RemoveAll 会以 "directory is not empty" 失败（与本测试的并发无关）。
+	// 先自清理并留出重试窗口，让 TempDir 的清理变成空操作。
+	t.Cleanup(func() {
+		deadline := time.Now().Add(2 * time.Second)
+		for time.Now().Before(deadline) {
+			if err := os.RemoveAll(dir); err == nil {
+				return
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		entries, _ := os.ReadDir(dir)
+		for _, e := range entries {
+			t.Logf("cleanup left %s (TempDir will retry)", e.Name())
+		}
+	})
 }
