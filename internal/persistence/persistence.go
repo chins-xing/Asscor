@@ -14,6 +14,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -113,6 +114,9 @@ type Module struct {
 
 	mu            sync.Mutex
 	dashboardMu   sync.Mutex
+	flushWG       sync.WaitGroup
+	cleanupWG     sync.WaitGroup
+	backupWG      sync.WaitGroup
 	dataDir       string
 	writers       map[string]*jsonlWriter
 	flushTicker   *time.Ticker
@@ -197,15 +201,26 @@ func (m *Module) Start(ctx context.Context) error {
 	m.kc.Bus().Subscribe(kernel.TopicAgentRegistered, "persistence", m.onAgentRegistered)
 	m.kc.Bus().Subscribe(kernel.TopicAgentTimeout, "persistence", m.onAgentTimeout)
 
-	go m.flushLoop()
-	go m.cleanupLoop()
-	go m.backupLoop()
+	m.flushWG.Add(1)
+	go func() { defer m.flushWG.Done(); m.flushLoop() }()
+	m.cleanupWG.Add(1)
+	go func() { defer m.cleanupWG.Done(); m.cleanupLoop() }()
+	m.backupWG.Add(1)
+	go func() { defer m.backupWG.Done(); m.backupLoop() }()
 	logger.WithComponent("persistence").Info("started", "data_dir", m.dataDir)
 	return nil
 }
 
 func (m *Module) Stop(ctx context.Context) error {
 	m.state = kernel.PluginStopping
+
+	// Stop accepting new assessments first, so no writer is reopened behind
+	// the shutdown flush (audit U-09).
+	if m.kc != nil && m.kc.Bus() != nil {
+		m.kc.Bus().UnsubscribeAll("persistence")
+	}
+
+	// 1) Stop the flush loop and flush what it owns.
 	m.mu.Lock()
 	closeChannel := func(ch chan struct{}) {
 		if ch != nil {
@@ -217,23 +232,52 @@ func (m *Module) Stop(ctx context.Context) error {
 		}
 	}
 	closeChannel(m.flushDone)
-	closeChannel(m.cleanupDone)
-	closeChannel(m.backupDone)
 	m.mu.Unlock()
-	m.flushTicker.Stop()
-	m.flushAll()
+	waitLoop(&m.flushWG, "flushLoop", 30*time.Second)
+	if m.flushTicker != nil {
+		m.flushTicker.Stop()
+	}
 
+	// 2) Flush and close writers so the final snapshot copies complete files.
+	m.flushAll()
 	m.mu.Lock()
 	for _, w := range m.writers {
 		if err := w.close(); err != nil {
 			logger.WithComponent("persistence").Error("close writer failed", "path", w.path, "error", err)
 		}
 	}
+	m.writers = make(map[string]*jsonlWriter)
 	m.mu.Unlock()
+
+	// 3) Stop the maintenance loops. backupLoop writes the shutdown snapshot
+	// and archive, so Stop must wait for it: returning early left a 0-byte
+	// snapshot on every kernel restart (lab 2026-12-10).
+	m.mu.Lock()
+	closeChannel(m.cleanupDone)
+	closeChannel(m.backupDone)
+	m.mu.Unlock()
+	waitLoop(&m.cleanupWG, "cleanupLoop", 30*time.Second)
+	waitLoop(&m.backupWG, "backupLoop", 120*time.Second)
 
 	m.state = kernel.PluginStopped
 	logger.WithComponent("persistence").Info("stopped")
 	return nil
+}
+
+// waitLoop blocks until a background loop exits, or logs and continues on a
+// timeout so a stuck disk cannot hang kernel shutdown forever (audit U-09).
+func waitLoop(wg *sync.WaitGroup, name string, timeout time.Duration) {
+	done := make(chan struct{})
+	go func() {
+		wg.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(timeout):
+		logger.WithComponent("persistence").Warn("background loop did not exit before timeout; shutdown continues",
+			"loop", name, "timeout", timeout)
+	}
 }
 
 func (m *Module) State() kernel.PluginState {
@@ -263,6 +307,9 @@ func (m *Module) Append(dataset string, record interface{}) error {
 	if !m.enabled {
 		return nil
 	}
+	if err := validateDatasetName(dataset); err != nil {
+		return err
+	}
 
 	if m.kc != nil && m.kc.Extensions() != nil {
 		m.kc.Extensions().Execute(m.kc.Context(), "persistence.pre_append", map[string]interface{}{
@@ -284,6 +331,18 @@ func (m *Module) Append(dataset string, record interface{}) error {
 		m.kc.Extensions().Execute(m.kc.Context(), "persistence.post_append", map[string]interface{}{
 			"dataset": dataset,
 		})
+	}
+	return nil
+}
+
+// datasetNameRe accepts only the names the persistence layer writes
+// (assessments, audit, commands, agents, cve_cache, ...). Anything else could
+// escape dataDir through filepath.Join (audit U-13: dataset path traversal).
+var datasetNameRe = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,63}$`)
+
+func validateDatasetName(dataset string) error {
+	if !datasetNameRe.MatchString(dataset) {
+		return fmt.Errorf("persistence: invalid dataset name %q (want [a-z][a-z0-9_-]*)", dataset)
 	}
 	return nil
 }
