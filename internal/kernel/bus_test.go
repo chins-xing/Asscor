@@ -2,6 +2,7 @@ package kernel
 
 import (
 	"context"
+	"sync"
 	"testing"
 	"time"
 )
@@ -113,5 +114,35 @@ func TestBusPanicRecovery(t *testing.T) {
 	m := b.GetMetrics()
 	if m.PanicCount < 1 {
 		t.Errorf("expected at least 1 panic recorded, got %d", m.PanicCount)
+	}
+}
+
+// TestPublishConcurrentWithStop is the U-08 regression: Publish checked the
+// stopped flag and then called wg.Add, while Stop set the flag and called
+// wg.Wait. A publisher that passed the check just before Stop could Add after
+// Wait began (WaitGroup misuse -> panic / lost drain). The fix makes Add and
+// the closing flag mutually exclusive under the bus mutex.
+func TestPublishConcurrentWithStop(t *testing.T) {
+	for round := 0; round < 100; round++ {
+		b := NewBus(4)
+		b.Subscribe("race.topic", "s", func(ctx context.Context, msg Message) error {
+			return nil
+		})
+
+		var wg sync.WaitGroup
+		for i := 0; i < 4; i++ {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				for j := 0; j < 200; j++ {
+					b.Publish(context.Background(), Message{Topic: "race.topic"})
+				}
+			}()
+		}
+		if round%2 == 0 {
+			time.Sleep(time.Microsecond)
+		}
+		b.Stop()
+		wg.Wait()
 	}
 }

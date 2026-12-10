@@ -39,8 +39,11 @@ type Bus struct {
 	dispatchSem   chan struct{}
 	maxGoroutines chan struct{}
 	metrics       BusMetrics
-	stopped       int32
-	wg            sync.WaitGroup
+	// closing is guarded by mu and is set before Stop drains the WaitGroup.
+	// Publish takes the read lock, so wg.Add can never race with Stop's
+	// wg.Wait (audit U-08).
+	closing bool
+	wg      sync.WaitGroup
 }
 
 func NewBus(queueSize int) *Bus {
@@ -105,14 +108,13 @@ func (b *Bus) UnsubscribeAll(id string) {
 }
 
 func (b *Bus) Publish(ctx context.Context, msg Message) {
-	if atomic.LoadInt32(&b.stopped) == 1 {
+	b.mu.RLock()
+	defer b.mu.RUnlock()
+	if b.closing {
 		return
 	}
-
-	b.mu.RLock()
 	subs := make([]subscriber, len(b.subscribers[msg.Topic]))
 	copy(subs, b.subscribers[msg.Topic])
-	b.mu.RUnlock()
 
 	atomic.AddInt64(&b.metrics.MessageCount, 1)
 
@@ -218,8 +220,8 @@ func (b *Bus) Topics() []string {
 }
 
 func (b *Bus) Stop() {
-	atomic.StoreInt32(&b.stopped, 1)
 	b.mu.Lock()
+	b.closing = true
 	b.subscribers = make(map[string][]subscriber)
 	b.mu.Unlock()
 
