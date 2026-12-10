@@ -113,8 +113,8 @@ f7c9b2e156dd9a088957c97c9f8e1c34f37ad5c6  MISSING  internal/engine/ssam/task18_c
 a65ed5e8af0486c98de93b8fefd67536484a1729  da043236ee2d173ec58c7e697b0490aa82c49903  cmd/kernel/securemode_on_test.go  # TPM 相关测试只在 ARC（main 无对应实现）
 3d79e0b14bf1b57111b0d9f99a54ad07b5ea620c  3db2e9a19941b047211c560b3403882972fd3c9b  go.mod  # ARC 侧含 github.com/google/go-tpm 依赖；main 回滚后无此依赖
 c30badf64be2344daf7c708db72b233c313d45f4  172e1abff8daedcc8336f1587bd8e6cf71215e2d  go.sum  # ARC 侧含 github.com/google/go-tpm 依赖；main 回滚后无此依赖
-6e04523b0edfc4a5ab15c1b241014b541fac6f11  1fd80bcd0fa6ebbbd3e1e13242e7b496c0df99ac  internal/agent/agent.go  # agent 侧 TPM 绑定与完整性停机：仅 ARC
 9a52e5b48174533fd00b2278c934cb62b87b6a20  587365687927b2e0dc3ce05ce989ae9fd51f44f9  internal/agent/securemode.go  # agent 侧 TPM 绑定与完整性停机：仅 ARC
+9520944733c66c9b7835c4c292d7604f2e013c37  e7ae68029902963b0284ace7b93b025218ddb468  internal/agent/agent.go  # agent 侧 TPM 绑定：仅 ARC（main 只带 U-16 TLS 收紧）
 c219a44b5750569f8a12d3d7b44a6ced706c3b22  MISSING  internal/agent/tpm_binding_test.go  # TPM 相关测试只在 ARC（main 无对应实现）
 3d8166939d178b4cfeca08fbb9538d3c95ddf242  MISSING  internal/agent/tpm_testinit_test.go  # TPM 相关测试只在 ARC（main 无对应实现）
 ad33e4cca59c038a7f84347c177d97e2ad34e43e  86a4045c2018476b36648a25551c94cc25745ab9  internal/commander/commander.go  # TPM 能力相关的底座改动：仅 ARC
