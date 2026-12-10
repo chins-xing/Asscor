@@ -215,8 +215,14 @@ func TestAlgoViolationSuppressesSignature(t *testing.T) {
 }
 
 func TestMain(m *testing.M) {
-	os.Remove("certs/ASSCOR-assessment-key")
+	// Isolate the signing key: the default key dir is cwd-relative, which
+	// dropped certs/ into the package directory on every test run.
+	keyDir, err := os.MkdirTemp("", "asscor-integrity-keys")
+	if err != nil {
+		panic(err)
+	}
+	SetKeyDir(keyDir)
 	code := m.Run()
-	os.Remove("certs/ASSCOR-assessment-key")
+	os.RemoveAll(keyDir)
 	os.Exit(code)
 }

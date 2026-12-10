@@ -14,9 +14,24 @@ import (
 	"time"
 
 	"github.com/chins-xing/asscor/internal/config"
+	"github.com/chins-xing/asscor/internal/integrity"
 	"github.com/chins-xing/asscor/internal/kernel"
 	"github.com/chins-xing/asscor/internal/model"
 )
+
+// TestMain isolates the assessment signing key: the dashboard writer signs
+// through the package-level signer, whose default key dir is the cwd-relative
+// "certs" — that would drop a key into the source tree during tests.
+func TestMain(m *testing.M) {
+	keyDir, err := os.MkdirTemp("", "asscor-persistence-keys")
+	if err != nil {
+		panic(err)
+	}
+	integrity.SetKeyDir(keyDir)
+	code := m.Run()
+	os.RemoveAll(keyDir)
+	os.Exit(code)
+}
 
 func TestPersistenceModule(t *testing.T) {
 	pm := New(t.TempDir())
@@ -238,4 +253,73 @@ func TestWriteDashboardReportConcurrentWriters(t *testing.T) {
 			t.Logf("cleanup left %s (TempDir will retry)", e.Name())
 		}
 	})
+}
+
+// writeSnapshots creates n same-sized snapshot files named in chronological
+// order (ReadDir sorts by name, which is how pruneSnapshots finds the oldest).
+func writeSnapshots(t *testing.T, dir string, n int, size int) {
+	t.Helper()
+	for i := 1; i <= n; i++ {
+		name := fmt.Sprintf("snapshot-202612%02d-000000.jsonl", i)
+		if err := os.WriteFile(filepath.Join(dir, name), make([]byte, size), 0o600); err != nil {
+			t.Fatalf("write %s: %v", name, err)
+		}
+	}
+}
+
+// TestPruneSnapshotsByCount keeps the count cap intact.
+func TestPruneSnapshotsByCount(t *testing.T) {
+	dir := t.TempDir()
+	writeSnapshots(t, dir, 5, 1)
+	pm := New(t.TempDir())
+	pm.pruneSnapshots(dir, 3, 0)
+
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 3 {
+		t.Fatalf("snapshots = %d, want 3", len(entries))
+	}
+	if entries[0].Name() != "snapshot-20261203-000000.jsonl" {
+		t.Errorf("oldest kept = %s, want 20261203 (newest three)", entries[0].Name())
+	}
+}
+
+// TestPruneSnapshotsBySize is the U-61 regression: 24 x ~550 MB snapshots
+// filled a 20 GB disk because the count cap ignored size. The byte cap must
+// trim the oldest entries even when the count is below maxKeep.
+func TestPruneSnapshotsBySize(t *testing.T) {
+	dir := t.TempDir()
+	writeSnapshots(t, dir, 5, 10) // 5 x 10 B = 50 B
+	pm := New(t.TempDir())
+	pm.pruneSnapshots(dir, 24, 25) // keep at most 25 B => 2 files
+
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 2 {
+		t.Fatalf("snapshots = %d, want 2 (25 B cap over 10 B files)", len(entries))
+	}
+	if entries[0].Name() != "snapshot-20261204-000000.jsonl" {
+		t.Errorf("oldest kept = %s, want 20261204", entries[0].Name())
+	}
+}
+
+// TestPruneSnapshotsAlwaysKeepsNewest guards the degenerate case: a single
+// oversized snapshot is kept rather than deleting the only recovery point.
+func TestPruneSnapshotsAlwaysKeepsNewest(t *testing.T) {
+	dir := t.TempDir()
+	writeSnapshots(t, dir, 1, 100)
+	pm := New(t.TempDir())
+	pm.pruneSnapshots(dir, 0, 10)
+
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 {
+		t.Fatalf("snapshots = %d, want the newest kept", len(entries))
+	}
 }

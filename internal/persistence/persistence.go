@@ -597,23 +597,67 @@ func (m *Module) createHourlySnapshot() {
 		"entries": totalEntries,
 	})
 
-	m.pruneSnapshots(snapshotDir, 24)
+	m.pruneSnapshots(snapshotDir, snapshotMaxKeep, snapshotMaxBytes)
+	m.warnIfDiskLow(snapshotDir)
 }
 
-func (m *Module) pruneSnapshots(dir string, maxKeep int) {
+// Snapshot retention: a count cap alone is size-blind. The 2026-12-10 lab
+// incident filled a 20 GB disk with 24 x ~550 MB snapshots, after which
+// assessment writes failed (audit U-61). Keep both a count and a byte cap.
+const (
+	snapshotMaxKeep  = 24
+	snapshotMaxBytes = int64(4 << 30) // 4 GiB
+	// diskLowWatermark is the free-space floor that triggers a loud warning:
+	// once the disk is full, persistence writes fail and only the log shows it.
+	diskLowWatermark = uint64(512 << 20) // 512 MiB
+)
+
+// pruneSnapshots deletes the oldest snapshots until the directory satisfies
+// maxKeep (0/negative = no count limit) and maxBytes (<=0 = no size limit),
+// always keeping the newest one.
+func (m *Module) pruneSnapshots(dir string, maxKeep int, maxBytes int64) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return
 	}
-	if len(entries) <= maxKeep {
-		return
+	sizes := make([]int64, len(entries))
+	var total int64
+	for i, entry := range entries {
+		if info, err := entry.Info(); err == nil {
+			sizes[i] = info.Size()
+			total += info.Size()
+		}
 	}
 
-	for i := 0; i < len(entries)-maxKeep; i++ {
+	for i := 0; i < len(entries); i++ {
+		remaining := len(entries) - i
+		countOK := maxKeep <= 0 || remaining <= maxKeep
+		sizeOK := maxBytes <= 0 || total <= maxBytes
+		if countOK && sizeOK {
+			return
+		}
+		if remaining == 1 {
+			return // never delete the newest snapshot
+		}
 		path := filepath.Join(dir, entries[i].Name())
 		if err := os.Remove(path); err != nil {
 			logger.WithComponent("persistence").Warn("failed to rotate old snapshot", "path", path, "error", err)
+			continue
 		}
+		total -= sizes[i]
+	}
+}
+
+// warnIfDiskLow logs a loud warning when the volume holding dir is nearly
+// full. diskFreeBytes reports ok=false on platforms without a statfs shim.
+func (m *Module) warnIfDiskLow(dir string) {
+	free, ok := diskFreeBytes(dir)
+	if !ok {
+		return
+	}
+	if free < diskLowWatermark {
+		logger.WithComponent("persistence").Warn("low disk space — assessment persistence may fail",
+			"dir", dir, "free_bytes", free, "floor_bytes", diskLowWatermark)
 	}
 }
 
