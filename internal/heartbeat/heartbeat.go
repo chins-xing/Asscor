@@ -296,11 +296,19 @@ func (m *Module) RegisterAgent(hostID, hostname, version string) {
 	rec.Active = true
 
 	if m.kc != nil {
-		m.kc.Bus().Publish(m.kc.Context(), kernel.Message{
+		// Registration is an audit event that persistence writes: publish it
+		// with a guarantee instead of the best-effort (droppable) path
+		// (audit U-07).
+		ctx, cancel := context.WithTimeout(m.kc.Context(), 5*time.Second)
+		err := m.kc.Bus().PublishWith(ctx, kernel.Message{
 			Topic:   kernel.TopicAgentRegistered,
 			Payload: hostID,
 			Source:  "heartbeat",
-		})
+		}, kernel.DeliveryGuaranteed)
+		cancel()
+		if err != nil {
+			logger.WithComponent("heartbeat").Warn("agent registration event not delivered", "host_id", hostID, "error", err)
+		}
 	}
 
 	logger.WithComponent("heartbeat").Info("agent registered", "host_id", hostID, "hostname", hostname)
@@ -586,11 +594,16 @@ func (m *Module) checkTimeouts() {
 
 	for _, id := range timedOut {
 		if m.kc != nil {
-			m.kc.Bus().Publish(m.kc.Context(), kernel.Message{
+			ctx, cancel := context.WithTimeout(m.kc.Context(), 5*time.Second)
+			err := m.kc.Bus().PublishWith(ctx, kernel.Message{
 				Topic:   kernel.TopicAgentTimeout,
 				Payload: id,
 				Source:  "heartbeat",
-			})
+			}, kernel.DeliveryGuaranteed)
+			cancel()
+			if err != nil {
+				logger.WithComponent("heartbeat").Warn("agent timeout event not delivered", "host_id", id, "error", err)
+			}
 			if m.kc.Extensions() != nil {
 				m.kc.Extensions().Execute(m.kc.Context(), "heartbeat.agent_timeout", map[string]interface{}{
 					"host_id": id,
