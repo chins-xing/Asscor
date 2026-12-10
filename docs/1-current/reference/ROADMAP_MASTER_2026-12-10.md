@@ -74,7 +74,7 @@
 
 | ID | 来源 | 项 | 现状 | 验收标准 | 归属 |
 |---|---|---|---|---|---|
-| U-29 | §9.1 | Context 未贯穿调用链（评估内部自建 `context.Background()`） | 已核对（`assessor.go:106,324,446,1323`） | 调用方取消能中断评估；有取消用例 | 可执行 |
+| U-29 | §9.1 | Context 未贯穿调用链（评估内部自建 `context.Background()`） | **已关闭**（2026-12-10）：新增 `AssessContext` / `AssessFromResultsContext`（旧方法委托 `context.Background()` 保持兼容）；adapter 管道用调用方 ctx（叠加 120s 上限）；检查并发执行按 ctx 取消、跳过剩余项并写 `UncertaintyNote`；`tryPluginScore` 链路沿用同一 ctx | 调用方取消能中断评估；有取消用例 | **已关闭** |
 | U-30 | §9.2 | `AssessFromResults` 返回缓存对象指针（可变） | **已关闭**（2026-12-10）：命中与未命中都返回 `cloneAssessmentResult`（Checks/SPCCVEs/ATT&CK 切片、指向结构、map、PrismIR 均独立），缓存对象不再可被调用方改写 | 返回副本或只读视图；调用方修改不污染缓存 | **已关闭** |
 | U-31 | §9.3 | comms 启动失败降级为 CLI-only | **已否证**：`main.go:446-451` 是 `os.Exit(1)` | 无需处理 | 已否证 |
 
@@ -154,6 +154,7 @@
 | U-07 | 总线交付等级：BestEffort 维持丢+计数；Guaranteed 等容量、ctx 超时返回错误、不丢；注册/超时事件改走 Guaranteed；指标暴露 QueueDepth/InFlight。Lab 实测发现「准入 ctx 被调用方 cancel 后 handler 会被跳过」，已改为 ctx 只约束准入（投递用 `context.WithoutCancel`） | `TestPublishGuaranteedWaitsForCapacity`、`TestBusMetricsExposeDepth`、`TestPublishGuaranteedAfterStop`、`TestPublishGuaranteedDeliversAfterAdmissionCancel`（后者的失败即 Lab 现象） |
 | U-10 | 快照/归档先 flush；快照旁写 `<snapshot>.jsonl.meta.json`（起止行号/字节/时间窗/总行数）；prune 连带删 meta | `TestSnapshotFlushesBufferAndWritesMeta`（缓冲记录进快照 + meta 行号）、`TestPruneSnapshotsRemovesCompanionMeta` |
 | U-11 | `AppendDurable` = Append + flush + fsync；评估结果与审计写改走该路径 | `TestAppendDurableIsVisibleImmediately`、`TestWriteAssessmentIsDurable`（返回即可从文件读到记录） |
+| U-29 | 评估入口接受 ctx（`AssessContext`/`AssessFromResultsContext`），adapter 管道与逐检查执行均响应取消，部分结果带 `UncertaintyNote` | `TestAssessContextCancelledAbortsBeforeWork`（取消即返回、0 检查）、`TestAssessFromResultsContextCancelledAbortsBeforeCache`（缓存存在也返回取消结果） |
 
 > **secure mode 恢复材料**（U-19/U-50 关闭时的临时变更）：`/var/lib/asscor/securemode-off-20261210/` 保存 `.asscor-mode`、`.asscor-pw`、`.asscor-secrets.enc`、`kernel.ini.enc`、`securemode-kernel.tpm`；旧内核在 `bin/kernel.bak-20261210-u19`。恢复需旧 run-mode 密码并 `mode enter --password`（重新绑定新二进制哈希）。
 

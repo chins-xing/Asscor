@@ -159,6 +159,7 @@
 - **2026-12-10 关闭 `U-08`**：Bus 的 `Publish`/`Stop` 用同一把锁保护 `closing` 与 `wg.Add`，消除 Add/Wait 竞态；新增并发压力用例，CI 增加 kernel+persistence 的 `-race` 步骤。
 - **2026-12-10 关闭 `U-07`**：总线新增 BestEffort/Guaranteed 交付等级（Guaranteed 等容量、不静默丢），注册/超时持久化事件改走 Guaranteed；`GetMetrics` 暴露队列深度与在飞 handler 数。
 - **2026-12-10 关闭 `U-10`/`U-11`**：快照/归档前先 flush，快照附带 `meta.json`（每文件起止行号、字节、时间窗）；`AppendDurable` 让评估结果与审计写入返回即落盘。
+- **2026-12-10 关闭 `U-29`**：评估入口改为接受调用方 ctx（`AssessContext`/`AssessFromResultsContext`），adapter 管道与逐检查执行响应取消，部分结果写入 `UncertaintyNote`；旧签名保持兼容。
 
 - 延后项保留在本文档的结案表中，不再作为 open 项；触发条件满足时由维护者重新开项。
 - 本文档是清单，不是路线图；路线图另见 `docs/1-current/design/ARCH_DECISIONS_2026-11-27.md` 与各专题审计。

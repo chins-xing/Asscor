@@ -116,7 +116,17 @@ func (a *Assessor) ScoringEngine() *DynamicScoringEngine {
 }
 
 func (a *Assessor) Assess(hostID string, hostname string) *model.AssessmentResult {
-	ctx := context.Background()
+	return a.AssessContext(context.Background(), hostID, hostname)
+}
+
+// AssessContext runs the full local assessment with the caller's context.
+// Cancelling ctx aborts before the adapter pipeline, between checks, and
+// before scoring; the partial result carries an uncertainty note so consumers
+// can tell it apart from a completed assessment (audit U-29).
+func (a *Assessor) AssessContext(ctx context.Context, hostID string, hostname string) *model.AssessmentResult {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	if hostID == "" {
 		hostID, _ = os.Hostname()
 	}
@@ -129,10 +139,14 @@ func (a *Assessor) Assess(hostID string, hostname string) *model.AssessmentResul
 		Timestamp: time.Now(),
 		Threshold: a.cfg.Threshold,
 	}
+	if err := ctx.Err(); err != nil {
+		result.UncertaintyNote = "assessment cancelled before start: " + err.Error()
+		return result
+	}
 
 	a.scoringEngine.Hooks().Execute(ctx, PhasePreCheck, result)
 
-	adapterResults := a.runAdapterPipeline()
+	adapterResults := a.runAdapterPipeline(ctx)
 	for _, r := range adapterResults {
 		for _, f := range r.Findings {
 			result.Checks = append(result.Checks, f.ToCheckResult())
@@ -170,7 +184,13 @@ func (a *Assessor) Assess(hostID string, hostname string) *model.AssessmentResul
 
 	SortChecksByPriority(remainingItems)
 
-	a.runChecksConcurrently(remainingItems, result)
+	a.runChecksConcurrently(ctx, remainingItems, result)
+	if err := ctx.Err(); err != nil {
+		if result.UncertaintyNote == "" {
+			result.UncertaintyNote = "assessment cancelled after checks: " + err.Error()
+		}
+		return result
+	}
 
 	a.scoringEngine.Hooks().Execute(ctx, PhasePostCheck, result)
 
@@ -325,6 +345,26 @@ func extractPkgHints(detail string, seen map[string]bool, packages *[]string) {
 }
 
 func (a *Assessor) AssessFromResults(hostID string, hostname string, checkResults []model.CheckResult) *model.AssessmentResult {
+	return a.AssessFromResultsContext(context.Background(), hostID, hostname, checkResults)
+}
+
+// AssessFromResultsContext evaluates a set of already-collected check results
+// with the caller's context. Cancellation is honoured before touching the
+// cache, during scoring and before reporting (audit U-29).
+func (a *Assessor) AssessFromResultsContext(ctx context.Context, hostID string, hostname string, checkResults []model.CheckResult) *model.AssessmentResult {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return &model.AssessmentResult{
+			HostID:          hostID,
+			Hostname:        hostname,
+			Timestamp:       time.Now(),
+			Threshold:       a.cfg.Threshold,
+			Checks:          checkResults,
+			UncertaintyNote: "assessment cancelled before start: " + err.Error(),
+		}
+	}
 	cacheKey := fmt.Sprintf("%s_%d_%s", hostID, len(checkResults), hashCheckResults(checkResults))
 	if cached, ok := a.resultsCache.Load(cacheKey); ok {
 		cachedResult := cached.(*model.AssessmentResult)
@@ -334,7 +374,6 @@ func (a *Assessor) AssessFromResults(hostID string, hostname string, checkResult
 		a.resultsCache.Delete(cacheKey)
 	}
 
-	ctx := context.Background()
 	result := &model.AssessmentResult{
 		HostID:    hostID,
 		Hostname:  hostname,
@@ -345,7 +384,7 @@ func (a *Assessor) AssessFromResults(hostID string, hostname string, checkResult
 
 	a.scoringEngine.Hooks().Execute(ctx, PhasePreCheck, result)
 
-	adapterResults := a.runAdapterPipeline()
+	adapterResults := a.runAdapterPipeline(ctx)
 	for _, r := range adapterResults {
 		for _, f := range r.Findings {
 			result.Checks = append(result.Checks, f.ToCheckResult())
@@ -426,18 +465,32 @@ func cloneAssessmentResult(r *model.AssessmentResult) *model.AssessmentResult {
 	return &c
 }
 
-func (a *Assessor) runChecksConcurrently(items []model.CheckItem, result *model.AssessmentResult) {
+func (a *Assessor) runChecksConcurrently(ctx context.Context, items []model.CheckItem, result *model.AssessmentResult) {
 	sem := make(chan struct{}, a.maxWorkers)
 	var wg sync.WaitGroup
 	resultsCh := make(chan model.CheckResult, len(items))
 
 	for _, item := range items {
+		if ctx.Err() != nil {
+			result.UncertaintyNote = fmt.Sprintf("assessment cancelled after %d of %d checks: %v",
+				len(result.Checks), len(items), ctx.Err())
+			break
+		}
 		wg.Add(1)
 		go func(it model.CheckItem) {
 			defer wg.Done()
+			select {
+			case <-ctx.Done():
+				return
+			default:
+			}
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			resultsCh <- it.Run()
+			res := it.Run()
+			select {
+			case resultsCh <- res:
+			case <-ctx.Done():
+			}
 		}(item)
 	}
 
@@ -451,6 +504,10 @@ func (a *Assessor) runChecksConcurrently(items []model.CheckItem, result *model.
 			r.Detail = "skipped — requires root privileges (" + r.Detail + ")"
 		}
 		result.Checks = append(result.Checks, r)
+	}
+	if ctx.Err() != nil && result.UncertaintyNote == "" {
+		result.UncertaintyNote = fmt.Sprintf("assessment cancelled after %d of %d checks: %v",
+			len(result.Checks), len(items), ctx.Err())
 	}
 }
 
@@ -481,7 +538,7 @@ func isPermDenied(detail string) bool {
 	return false
 }
 
-func (a *Assessor) runAdapterPipeline() []adapter.PipelineResult {
+func (a *Assessor) runAdapterPipeline(ctx context.Context) []adapter.PipelineResult {
 	if len(a.cfg.AdapterConfig) == 0 {
 		return nil
 	}
@@ -504,7 +561,7 @@ func (a *Assessor) runAdapterPipeline() []adapter.PipelineResult {
 	pipeline := adapter.NewPipeline(a.cfg.AdapterConfig)
 	pipeline.WithAdapters(allAdapters...)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 120*time.Second)
 	defer cancel()
 
 	return pipeline.RunAll(ctx)
