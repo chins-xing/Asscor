@@ -114,9 +114,46 @@ func TestIsDebugged_Stub(t *testing.T) {
 	_ = IsDebugged() // must not panic on any platform
 }
 
+// Audit I-1: JSON documents (latest-assessment.json) must be signable and
+// tamper-evident.
+func TestSignJSON_RoundTripAndTamper(t *testing.T) {
+	EnableSigning(true)
+	doc := []byte(`{"host_id":"h1","final_score":87.5,"acceptable":true}`)
+	sig := GetSigner().SignJSON(doc)
+	if sig == "" {
+		t.Fatal("expected a non-empty signature")
+	}
+
+	withSig := []byte(`{"host_id":"h1","final_score":87.5,"acceptable":true,"signature":"` + sig + `"}`)
+	if err := VerifyDocument(withSig); err != nil {
+		t.Fatalf("VerifyDocument on signed document: %v", err)
+	}
+
+	// Canonical JSON: member order must not affect the verdict.
+	reordered := []byte(`{"signature":"` + sig + `","acceptable":true,"final_score":87.5,"host_id":"h1"}`)
+	if err := VerifyDocument(reordered); err != nil {
+		t.Fatalf("member order must not matter: %v", err)
+	}
+
+	tampered := []byte(`{"host_id":"h1","final_score":99.0,"acceptable":true,"signature":"` + sig + `"}`)
+	if err := VerifyDocument(tampered); err == nil {
+		t.Fatal("tampered document must not verify")
+	}
+
+	if err := VerifyDocument(doc); err == nil {
+		t.Fatal("unsigned document must fail closed")
+	}
+}
+
 func TestMain(m *testing.M) {
-	os.Remove("certs/ASSCOR-assessment-key")
+	// Isolate the signing key: the default key dir is cwd-relative, which
+	// dropped certs/ into the package directory on every test run.
+	keyDir, err := os.MkdirTemp("", "asscor-integrity-keys")
+	if err != nil {
+		panic(err)
+	}
+	SetKeyDir(keyDir)
 	code := m.Run()
-	os.Remove("certs/ASSCOR-assessment-key")
+	os.RemoveAll(keyDir)
 	os.Exit(code)
 }

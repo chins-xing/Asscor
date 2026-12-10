@@ -141,6 +141,13 @@ type DashboardReport struct {
 	ATTACKFailedTechs   []string                       `json:"attck_failed_techniques,omitempty"`
 
 	ComplianceFramework string `json:"compliance_framework,omitempty"`
+
+	// Signature is the HMAC-SHA256 (hex) over the canonical JSON of this
+	// report with the signature member removed. Written only when the
+	// integrity module signs it; consumers verify with
+	// integrity.VerifyDocument. Audit I-1: latest-assessment.json used to be
+	// written unsigned, so a rewritten dashboard was undetectable.
+	Signature string `json:"signature,omitempty"`
 }
 
 type AgentRegistrationRecord struct {
