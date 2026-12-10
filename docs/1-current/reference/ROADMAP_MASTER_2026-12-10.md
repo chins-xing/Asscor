@@ -151,7 +151,7 @@
 | U-15 | `ValidateScript` 与 `ExecuteCustom` 共用 `resolveScriptPath`；穿越路径在 stat 之前拒绝，绝对路径拒绝，`scripts/` 回退只对裸名生效 | `TestValidateScriptRejectsTraversal`（`../outside.sh`、绝对路径、`../run.sh` 全部拒绝；`run.sh`/`scripts/deploy.sh` 仍可解析） |
 | U-30 | `AssessFromResults` 命中/未命中都返回独立副本（切片、map、ATT&CK 指针结构、PrismIR 均拷贝） | `TestAssessFromResultsReturnsIndependentCopy`（改写 score/Checks/Extra/WeightShift 不污染后续命中） |
 | U-08 | `Publish` 持读锁完成 `closing` 检查与 `wg.Add`，`Stop` 持写锁置 `closing` 后 `wg.Wait`；压测 100 轮 × 4 并发 × 200 次 | `TestPublishConcurrentWithStop`；CI `-race` 步骤（kernel + persistence） |
-| U-07 | 总线交付等级：BestEffort 维持丢+计数；Guaranteed 等容量、ctx 超时返回错误、不丢；注册/超时事件改走 Guaranteed；指标暴露 QueueDepth/InFlight | `TestPublishGuaranteedWaitsForCapacity`（阻塞到 ctx 超时）、`TestBusMetricsExposeDepth`、`TestPublishGuaranteedAfterStop` |
+| U-07 | 总线交付等级：BestEffort 维持丢+计数；Guaranteed 等容量、ctx 超时返回错误、不丢；注册/超时事件改走 Guaranteed；指标暴露 QueueDepth/InFlight。Lab 实测发现「准入 ctx 被调用方 cancel 后 handler 会被跳过」，已改为 ctx 只约束准入（投递用 `context.WithoutCancel`） | `TestPublishGuaranteedWaitsForCapacity`、`TestBusMetricsExposeDepth`、`TestPublishGuaranteedAfterStop`、`TestPublishGuaranteedDeliversAfterAdmissionCancel`（后者的失败即 Lab 现象） |
 
 > **secure mode 恢复材料**（U-19/U-50 关闭时的临时变更）：`/var/lib/asscor/securemode-off-20261210/` 保存 `.asscor-mode`、`.asscor-pw`、`.asscor-secrets.enc`、`kernel.ini.enc`、`securemode-kernel.tpm`；旧内核在 `bin/kernel.bak-20261210-u19`。恢复需旧 run-mode 密码并 `mode enter --password`（重新绑定新二进制哈希）。
 
