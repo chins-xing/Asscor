@@ -59,7 +59,10 @@ jobs:
       # `asscor export oscal` is the only caller of internal/oscal (audit U-53):
       # build the CLI with the oscal tag so the export path cannot rot unexercised.
       - name: Test (standalone CLI — OSCAL export)
-        run: go test -tags "engine,checks,adapter,spc,attck_ext,oscal" ./cmd/asscor/
+        run: |
+          go test -tags "engine,checks,adapter,spc,attck_ext,oscal" ./cmd/asscor/
+          # Snapshot restore tool (audit U-12): unit tests only, no tags.
+          go test ./cmd/asscor-restore/
 
       # The 4 TestRealTPM* tests skip without a TPM, so without this step the
       # TPM seal/unseal, kernel-binding, PCR-policy and quote paths never run in

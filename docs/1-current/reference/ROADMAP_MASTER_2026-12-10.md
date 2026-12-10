@@ -37,7 +37,7 @@
 | U-09 | §7.3 | Persistence.Stop 不等三个后台循环退出 | **已关闭**（2026-12-10）：Stop 先退订总线、等 flushLoop 退出并 flush/关闭 writers，再等 cleanupLoop/backupLoop（快照+归档写完），带 30s/120s 超时保护。Lab 曾实测 0 字节 shutdown 快照（`snapshot-20261210-040931.jsonl`） | Stop 返回后无后台 goroutine；文件末尾完整 | **已关闭** |
 | U-10 | §7.4 | 快照/归档不 flush 缓冲区，且 `m.mu` 非 writer 一致性屏障 | **已关闭**（2026-12-10）：快照/归档开头先 `flushAll()`；每份快照写 `<snapshot>.jsonl.meta.json`（每文件 `first_line`/`last_line`/`bytes`、复制起止时间、总行数），prune 连带删除 meta 并计入容量 | 快照记录起止序号；持续写压力下恢复记录数可核对 | **已关闭** |
 | U-11 | 路线图A §3.5 | Append 成功 ≠ 落盘（bufio + 30s flush） | **已关闭**（2026-12-10）：新增 `AppendDurable`（写入后 flush+fsync）；`WriteAssessment`/`WriteAudit` 走该路径，通用 `Append` 保持 30s 缓冲语义并注释说明 | 区分 AppendBuffered/Flush/Sync；关键事件同步路径 | **已关闭** |
-| U-12 | 路线图A §3.6 | 快照/归档缺恢复、校验、版本迁移链路 | 已核对：无 restore 工具 | 提供恢复工具 + 一次恢复演练记录 | 可执行 |
+| U-12 | 路线图A §3.6 | 快照/归档缺恢复、校验、版本迁移链路 | **已关闭**（2026-12-10）：新增 `cmd/asscor-restore`（按 meta 字节区间拆分快照、逐条 JSON 校验、行数核对；支持 `-out` 恢复 / 仅校验 / `-force`），并完成一次现网演练 | 提供恢复工具 + 一次恢复演练记录 | **已关闭** |
 
 ## 3. P1：安全边界（4 项）
 
@@ -156,6 +156,7 @@
 | U-11 | `AppendDurable` = Append + flush + fsync；评估结果与审计写改走该路径 | `TestAppendDurableIsVisibleImmediately`、`TestWriteAssessmentIsDurable`（返回即可从文件读到记录） |
 | U-29 | 评估入口接受 ctx（`AssessContext`/`AssessFromResultsContext`），adapter 管道与逐检查执行均响应取消，部分结果带 `UncertaintyNote` | `TestAssessContextCancelledAbortsBeforeWork`（取消即返回、0 检查）、`TestAssessFromResultsContextCancelledAbortsBeforeCache`（缓存存在也返回取消结果） |
 | U-16 | agent 客户端 TLS 统一 `buildClientTLSConfig`（仅显式 `TLSSkipVerify` 关闭校验）；`diagnoseTLS` 默认校验握手；MISP 仅 `verify_tls=false` 时跳过并 WARN | `TestBuildClientTLSConfigStrictByDefault`、`TestTLSRejectsUnknownAuthority`、`TestTLSRejectsHostnameMismatch`、`TestTLSRejectsExpiredCertificate` |
+| U-12 | 新增恢复工具 `cmd/asscor-restore`；`build.sh`/CI 纳入构建与单测 | **恢复演练（2026-12-10，VM910）**：`snapshot-20261210-095338.jsonl`（610,828,503 B，meta 17 文件 / 29,547 行）→ `RESTORE_OK files=17 lines=29547`，落盘 `wc -l` 合计 29,547，全部记录通过 JSON 校验；演练目录已清理 |
 
 > **secure mode 恢复材料**（U-19/U-50 关闭时的临时变更）：`/var/lib/asscor/securemode-off-20261210/` 保存 `.asscor-mode`、`.asscor-pw`、`.asscor-secrets.enc`、`kernel.ini.enc`、`securemode-kernel.tpm`；旧内核在 `bin/kernel.bak-20261210-u19`。恢复需旧 run-mode 密码并 `mode enter --password`（重新绑定新二进制哈希）。
 
