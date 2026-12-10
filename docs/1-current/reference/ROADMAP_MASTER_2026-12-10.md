@@ -45,7 +45,7 @@
 |---|---|---|---|---|---|
 | U-13 | §8.1 | `Append(dataset)` 无路径约束，可路径穿越 | **已关闭**（2026-12-10）：`validateDatasetName` 白名单 `^[a-z][a-z0-9_-]{0,63}$`，非法名直接返回错误、不建 writer | dataset 白名单 + `filepath.Base/Rel` 边界校验 + 穿越用例 | **已关闭** |
 | U-14 | §8.2 | `sandboxed` 策略无沙箱实现，落 whitelist 分支 | 已核对属实（`extension_executor.go:105,108`） | 要么实现 UID/namespace/seccomp/cgroup，要么删除该枚举值 | 待决策 |
-| U-15 | §8.2 | `ValidateScript` 与 `ExecuteCustom` 路径校验不一致 | 未核对 | 统一路径约束并加用例 | 可执行 |
+| U-15 | §8.2 | `ValidateScript` 与 `ExecuteCustom` 路径校验不一致 | **已关闭**（2026-12-10）：两者共用 `resolveScriptPath`（`filepath.Rel` 包含性校验、拒绝绝对路径、`../` 在 stat 之前就拒绝；`scripts/` 回退只对裸文件名生效） | 统一路径约束并加用例 | **已关闭** |
 | U-16 | §8.3 | TLS 验证存在可关闭路径（4 处 `InsecureSkipVerify`） | 已核对属实（`agent.go:399,445,475`、`spc_fetch_misp.go:336`） | 生产默认强制校验；关闭需显式隔离开关；未知 CA/过期/主机名不符有测试 | 可执行 |
 
 ## 4. P1：部署闭环（6 项）
@@ -75,7 +75,7 @@
 | ID | 来源 | 项 | 现状 | 验收标准 | 归属 |
 |---|---|---|---|---|---|
 | U-29 | §9.1 | Context 未贯穿调用链（评估内部自建 `context.Background()`） | 已核对（`assessor.go:106,324,446,1323`） | 调用方取消能中断评估；有取消用例 | 可执行 |
-| U-30 | §9.2 | `AssessFromResults` 返回缓存对象指针（可变） | 已核对（`assessor.go:317-319`） | 返回副本或只读视图；调用方修改不污染缓存 | 可执行 |
+| U-30 | §9.2 | `AssessFromResults` 返回缓存对象指针（可变） | **已关闭**（2026-12-10）：命中与未命中都返回 `cloneAssessmentResult`（Checks/SPCCVEs/ATT&CK 切片、指向结构、map、PrismIR 均独立），缓存对象不再可被调用方改写 | 返回副本或只读视图；调用方修改不污染缓存 | **已关闭** |
 | U-31 | §9.3 | comms 启动失败降级为 CLI-only | **已否证**：`main.go:446-451` 是 `os.Exit(1)` | 无需处理 | 已否证 |
 
 ## 7. P1/P2：治理与供应链（5 项）
@@ -148,6 +148,8 @@
 | U-50 | `/home/asc/asscor/etc/kernel.ini` 补为 3 行明文（`[global] data_dir=/data`），systemd `ExecStart` 指向的文件真实存在 | 重启后无 `cannot load config`；评估写入仍落 `/data/latest-assessment.json` |
 | U-09 | Stop 改为分阶段等待：退订 → 停 flushLoop → flush/close writers → 停 cleanup/backupLoop（等 shutdown 快照与归档写完），超时仅告警 | `TestStopWaitsForBackgroundLoops`（Stop 返回时快照已完整写入）；Lab 重启后 shutdown 快照非 0 字节 |
 | U-13 | `Append` 增加 dataset 白名单校验（`assessments`/`audit`/`commands`/`agents`/`cve_cache`/…），非法名在 marshal 与建 writer 之前拒绝 | `TestAppendRejectsTraversalDataset`（`../escape`、`a/b`、绝对路径、NUL、空串全部拒绝，目录内无越界文件） |
+| U-15 | `ValidateScript` 与 `ExecuteCustom` 共用 `resolveScriptPath`；穿越路径在 stat 之前拒绝，绝对路径拒绝，`scripts/` 回退只对裸名生效 | `TestValidateScriptRejectsTraversal`（`../outside.sh`、绝对路径、`../run.sh` 全部拒绝；`run.sh`/`scripts/deploy.sh` 仍可解析） |
+| U-30 | `AssessFromResults` 命中/未命中都返回独立副本（切片、map、ATT&CK 指针结构、PrismIR 均拷贝） | `TestAssessFromResultsReturnsIndependentCopy`（改写 score/Checks/Extra/WeightShift 不污染后续命中） |
 
 > **secure mode 恢复材料**（U-19/U-50 关闭时的临时变更）：`/var/lib/asscor/securemode-off-20261210/` 保存 `.asscor-mode`、`.asscor-pw`、`.asscor-secrets.enc`、`kernel.ini.enc`、`securemode-kernel.tpm`；旧内核在 `bin/kernel.bak-20261210-u19`。恢复需旧 run-mode 密码并 `mode enter --password`（重新绑定新二进制哈希）。
 

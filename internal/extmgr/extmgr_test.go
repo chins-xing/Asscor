@@ -1,6 +1,7 @@
 package extmgr
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -739,6 +740,64 @@ func TestManagerSingleton(t *testing.T) {
 	mgr2 := GetManager()
 	if mgr1 != mgr2 {
 		t.Error("GetManager should return the same instance")
+	}
+}
+
+// TestValidateScriptRejectsTraversal is the U-15 regression: ValidateScript
+// joined the script name and accepted "../outside.sh" (and absolute paths),
+// while ExecuteCustom rejected the same input. Both must use one rule.
+func TestValidateScriptRejectsTraversal(t *testing.T) {
+	dir := t.TempDir()
+	install := filepath.Join(dir, "ext")
+	if err := os.MkdirAll(install, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// The file exists just outside the extension dir: rejection must be by
+	// path, not by existence.
+	outside := filepath.Join(dir, "outside.sh")
+	if err := os.WriteFile(outside, []byte("#!/bin/sh\necho pwned\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg := ExecutionConfig{
+		Policy:      ExecPolicyAllowed,
+		Timeout:     time.Second,
+		BinaryPaths: make(map[string]string),
+		Environment: make(map[string]string),
+	}
+	executor := NewExtensionExecutor(cfg)
+	spec := ExtensionSpec{ID: "ext", InstallPath: install, State: ExtStateEnabled}
+
+	if err := executor.ValidateScript(nil, spec, "../outside.sh"); err == nil {
+		t.Fatal("ValidateScript must reject ../outside.sh")
+	}
+	if err := executor.ValidateScript(nil, spec, outside); err == nil {
+		t.Fatal("ValidateScript must reject an absolute path")
+	}
+	if _, err := executor.ExecuteCustom(context.Background(), spec, "../outside.sh", nil); err == nil {
+		t.Fatal("ExecuteCustom must reject ../outside.sh")
+	}
+	// A separator-carrying path must not be rescued by the scripts/ fallback.
+	if _, err := executor.resolveScriptPath(spec, "../run.sh"); err == nil {
+		t.Fatal("path with separators must not fall back into scripts/")
+	}
+
+	if err := os.WriteFile(filepath.Join(install, "run.sh"), []byte("#!/bin/sh\ntrue\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(install, "scripts"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(install, "scripts", "deploy.sh"), []byte("#!/bin/sh\ntrue\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, script := range []string{"run.sh", "scripts/deploy.sh"} {
+		if err := executor.ValidateScript(nil, spec, script); err != nil {
+			t.Errorf("ValidateScript(%q): %v", script, err)
+		}
+		if _, err := executor.resolveScriptPath(spec, script); err != nil {
+			t.Errorf("resolveScriptPath(%q): %v", script, err)
+		}
 	}
 }
 
