@@ -37,8 +37,8 @@
 a8a20b5ea3fc2b3d9360e21e21843cf9fff8174a  4aca79a18fc6d3089f94b015ee98ddcb5fc7be6f  internal/engine/assessor.go #  legacy  评分路径回填观测链（evaluateEdgeFactorChain）；main  侧已随  Task  39  带入方向①  的共享贝叶斯域分（ConfidencePolicyFromConfig/legacyCheckInputs）
 0f157c806835eb8d632a271367034896d99e3a71  31f3db0e10161f1f39ef646823c5ddbfb10fd9fe  internal/engine/ssam/adapter_engine.go  # 插件路径的合成策略钩子回填观测链；main 侧已随 Task 39 带入 SetAcceptByLowerBound（ARC 版只多观测链）
 ca50557000643e66a46d1cbfdf31cac742b08808  ffeb423620cb8f24fa3a6de0a59d28b5ad745403  internal/engine/ssam/edgefactor.go  # ARC-only（有意差异）：`activationsFromResults` 返回前调 `edgefactor.CollapseToFactors`（Task 18 合成层双条目折叠）；这是研究线 V/G/C 装配钩子，main 的产品路径不装载 V/G/C ⇒ 不移植
-5361bbe362214a5af2e1df5394066a9d110c0acc  fd0a385660b1e5c5140d7160ffa7d0f2b50b567b  internal/kernel/persistence_types.go  # 落盘结构增 additive 字段 EdgeFactorChain
-9b48d7408df62efd0644b9ccd5de5160d689edfb  d940ca4208c421ca40528a1e10c9ff37d487d3f4  internal/persistence/persistence.go # MAIN 侧有意差异（EdgeFactorChain 研究线字段）+ 双侧补 Dependencies(heartbeat)；ARC 侧另有 I-9 链与 I-1 签名
+5361bbe362214a5af2e1df5394066a9d110c0acc  fc28f79e0e11bb995046994c2897a5c18d031a33  internal/kernel/persistence_types.go  # 落盘结构增 additive 字段 EdgeFactorChain；main 另加 signature 字段（I-1 移植）
+d929829ffd8042eba480df2b9dc79c165c28d248  072d97a8948df0c8045607e87a4a2956777a912a  internal/persistence/persistence.go # MAIN 侧有意差异（EdgeFactorChain 研究线字段）+ 双侧补 Dependencies(heartbeat)；ARC 侧另有 I-9 链与 I-1 签名
 
 # ---- 已上 main（2026-10-22，用户批准）：两条产品修复已 cherry-pick 落地，此后不再登记 ----
 #   `cb14060` + `03db60b`（ARC）→ main `6ba127c` + `0a0e346`（`aef84de..0a0e346`）。
@@ -48,7 +48,8 @@ ca50557000643e66a46d1cbfdf31cac742b08808  ffeb423620cb8f24fa3a6de0a59d28b5ad7454
 #   `TestOT001DetailIsDeterministic` / `TestOT001DetailFormatUnchanged` 各 `-count=20` 全 PASS。
 
 # ---- 研究线的测试（在底座路径内，但属研究接线的测试）----
-8215b8b3597028b17f6af61ee7864c068c81fabc  4d17fec8ae03866ee9e1795a93a8feefd20b0902  internal/persistence/persistence_test.go  # 观测链落盘的往返测试（ARC 版多研究线断言）+ 并发 dashboard 写用例
+7397806c65f299cb5099a3f5d72057976b50ce30  d8e51739bd7ce38d9412def266b5f9776631fc00  internal/persistence/persistence_test.go  # 观测链落盘的往返测试（ARC 版多研究线断言）+ 并发 dashboard 写用例
+8318ddf36ecd1f2faf03ee2bff713c41369466a1  65834b67bb5d0dc835e2e55d823b99c0c73dcb8b  internal/persistence/dashboard_sign_test.go  # I-1 签名用例（ARC 注释含 U-19/O-4）
 a3663a4de25389daf6e9d6b028bd8c98220f112e  6cd6894cfdfbc8b539005a90572b9c471020581b  internal/config/configs_templates_test.go  # ARC 版多 4 条读研究线契约（configs/edgeexp/、lunwen/）的用例
 
 # ---- 构建面（研究线目标只在 ARC 上构建/测试）----
@@ -118,7 +119,7 @@ c219a44b5750569f8a12d3d7b44a6ced706c3b22  MISSING  internal/agent/tpm_binding_te
 3d8166939d178b4cfeca08fbb9538d3c95ddf242  MISSING  internal/agent/tpm_testinit_test.go  # TPM 相关测试只在 ARC（main 无对应实现）
 ad33e4cca59c038a7f84347c177d97e2ad34e43e  86a4045c2018476b36648a25551c94cc25745ab9  internal/commander/commander.go  # TPM 能力相关的底座改动：仅 ARC
 11a552a5893abc2899cd9dade4342b32495987c7  fe451b20c59690a569f44e5fdf314953a92bc4fe  internal/comms/services.go  # TPM 能力相关的底座改动：仅 ARC
-83d846f2181114ca64d3e2b305943a7dcce4eb0b  3a9c113350b17462c7bc2f84393cae324ee42334  internal/integrity/sign.go  # TPM 能力相关的底座改动：仅 ARC
+83d846f2181114ca64d3e2b305943a7dcce4eb0b  260cdd26433defedb42a4770792d6f8eb3be6969  internal/integrity/sign.go  # TPM 密封密钥（I-3）仅 ARC；main 已移植 I-1 文档签名
 2d0c5e74831f6ee6c0abe35c9ef4e48994eb01f6  MISSING  internal/securemode/attestation.go  # TPM 控制器/密钥密封/attestation/verifier：仅 ARC
 81a4bc9423a5db99c5e9dd516047d029092b8f52  MISSING  internal/securemode/attestation_ak_cert.go  # TPM 控制器/密钥密封/attestation/verifier：仅 ARC
 79f1dcbf31ce5d1c79923dc4184e191accca7a2e  MISSING  internal/securemode/attestation_ak_cert_test.go  # TPM 相关测试只在 ARC（main 无对应实现）
@@ -171,8 +172,7 @@ d559d8c725fc094798a8299cc44446ad44744891  d7edfbc4b589a2bb3a570f244d7946c75c1d1f
 42b89063933b4068a60f7eb9f49bd8c489ab030b  dd4ea72650143c180ff5cf693f0a937d33d0e9a1  internal/integrity/algo.go  # 完整性修复（2026-12-08）仅 ARC
 94fd08d15d0edd842fc4ff2d02e30596a4d5c062  1f07f6c918f96b6efd14591af6b10c58cdf3315b  internal/integrity/algo_mutation_test.go  # 完整性修复（2026-12-08）仅 ARC
 ea33c4e8b6b5fd4d86e3cece73a063d5c06f58e2  e4843b854011edcdc6b50052a7c5f83a3c333c53  internal/integrity/config.go  # 完整性修复（2026-12-08）仅 ARC
-06cabac3c66ee05a7f7b1cd13ceb712605672385  30f49b2721f150d15dab3e945bddb736a883480b  internal/integrity/integrity_test.go  # 完整性修复（2026-12-08）仅 ARC
-6085940172ab2f4ada8287f904913c20e58a303a  6703208ad3dfcf80c1778155f6a40def905bf12c  internal/integrity/stub_off.go  # 完整性修复（2026-12-08）仅 ARC
+88804ad14b83321f30a312d5b37a745872bd18dd  f984ae20b2a28c435313aab30891d2eb7f302a91  internal/integrity/integrity_test.go  # 完整性修复（2026-12-08）仅 ARC
 
 # ---- TPM 回滚补登记（2026-12-08）：联邦快照的 kernel binding 上报 ----
 # 这两处此前落在门禁底座集合之外（BASE 未含 extensions/），2026-12-08 扩展集合后补登记。
