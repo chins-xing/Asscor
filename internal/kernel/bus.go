@@ -261,6 +261,11 @@ func (b *Bus) publishGuaranteed(ctx context.Context, msg Message) error {
 	b.wg.Add(len(subs))
 	b.mu.RUnlock()
 
+	// ctx bounds admission only: the caller cancels it as soon as PublishWith
+	// returns, so delivery must not inherit its cancellation (otherwise every
+	// guaranteed handler would be skipped — observed in the lab 2026-12-10).
+	deliverCtx := context.WithoutCancel(ctx)
+
 	for _, sub := range subs {
 		go func(s subscriber) {
 			defer func() {
@@ -272,14 +277,9 @@ func (b *Bus) publishGuaranteed(ctx context.Context, msg Message) error {
 				}
 				b.wg.Done()
 			}()
-			select {
-			case <-ctx.Done():
-				return
-			default:
-				if err := s.handler(ctx, msg); err != nil {
-					atomic.AddInt64(&b.metrics.ErrorCount, 1)
-					logger.WithComponent("bus").Error("subscriber error", "subscriber", s.id, "topic", msg.Topic, "error", err)
-				}
+			if err := s.handler(deliverCtx, msg); err != nil {
+				atomic.AddInt64(&b.metrics.ErrorCount, 1)
+				logger.WithComponent("bus").Error("subscriber error", "subscriber", s.id, "topic", msg.Topic, "error", err)
 			}
 		}(sub)
 	}

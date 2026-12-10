@@ -229,3 +229,31 @@ func TestPublishGuaranteedAfterStop(t *testing.T) {
 		t.Fatalf("error = %v, want ErrBusClosed", err)
 	}
 }
+
+// TestPublishGuaranteedDeliversAfterAdmissionCancel is the lab regression from
+// 2026-12-10: callers use a short timeout context for admission and cancel it
+// immediately after PublishWith returns. If delivery inherited that context,
+// every guaranteed handler would be skipped (agent.registered stopped reaching
+// persistence). Admission must be the only thing the ctx bounds.
+func TestPublishGuaranteedDeliversAfterAdmissionCancel(t *testing.T) {
+	b := NewBus(4)
+	done := make(chan struct{})
+	b.Subscribe("guaranteed-cancel", "s", func(ctx context.Context, msg Message) error {
+		close(done)
+		return nil
+	})
+	defer b.Stop()
+
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	if err := b.PublishWith(ctx, Message{Topic: "guaranteed-cancel"}, DeliveryGuaranteed); err != nil {
+		cancel()
+		t.Fatalf("publish: %v", err)
+	}
+	cancel() // what every real caller does right after admission
+
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("handler was skipped because the admission context was cancelled")
+	}
+}
