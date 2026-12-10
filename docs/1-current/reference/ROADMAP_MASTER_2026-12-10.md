@@ -34,7 +34,7 @@
 |---|---|---|---|---|---|
 | U-07 | §7.1 | Bus 异步 Publish 满载时静默丢消息（`DroppedCount++` 后跳过） | 已核对属实（`internal/kernel/bus.go:123,146`） | 定义交付等级；关键事件走持久化/可重放；暴露队列深度与丢弃数 | 可执行 |
 | U-08 | §7.2 | Bus.Stop 与 Publish 的 WaitGroup 生命周期竞态 | 已核对属实（`bus.go:128` 与 `220-228`） | `-race` 下并发 Stop/Publish 无 panic/泄漏；加压力测试 | 可执行 |
-| U-09 | §7.3 | Persistence.Stop 不等三个后台循环退出 | 已核对属实（`persistence.go:206-236`） | Stop 返回后无后台 goroutine；文件末尾完整 | 可执行 |
+| U-09 | §7.3 | Persistence.Stop 不等三个后台循环退出 | 已核对属实（`persistence.go:206-236`）。2026-12-10 Lab 实测：重启时 shutdown 快照被截断为 **0 字节**（`snapshot-20261210-040931.jsonl`，无 "hourly snapshot created" 日志）——正是 Stop 不等待 backupLoop 的后果 | Stop 返回后无后台 goroutine；文件末尾完整 | 可执行 |
 | U-10 | §7.4 | 快照/归档不 flush 缓冲区，且 `m.mu` 非 writer 一致性屏障 | 已核对属实（`persistence.go:514-553`） | 快照记录起止序号；持续写压力下恢复记录数可核对 | 可执行 |
 | U-11 | 路线图A §3.5 | Append 成功 ≠ 落盘（bufio + 30s flush） | 已核对（`flushTicker 30s`） | 区分 AppendBuffered/Flush/Sync；关键事件同步路径 | 可执行 |
 | U-12 | 路线图A §3.6 | 快照/归档缺恢复、校验、版本迁移链路 | 已核对：无 restore 工具 | 提供恢复工具 + 一次恢复演练记录 | 可执行 |
@@ -153,7 +153,7 @@
 
 | ID | 项 | 证据 | 影响 | 归属 |
 |---|---|---|---|---|
-| U-61 | **评估盘被快照填满**：`/data/snapshots` 24 条 × ~550 MB 占满 20 GB 根盘（`pruneSnapshots(dir, 24)` 只按条数、不看容量），盘满后持久化写入失败 | `df -h /` = 100%（103 MB 可用）；`du -x -d2 /data` snapshots 12.8 GB；`internal/persistence/persistence.go` 的 `pruneSnapshots`。2026-12-10 两次备份后删除旧快照（sha `b1c42d5d…` / `954068ad…`，宿主机 `build/backup/` 各一份）；新增容量上限后新内核重新上线 | 保留策略与容量脱钩；盘满时评估落盘静默失败 | **已关闭**（条数 24 + 容量 4 GiB + 512 MiB 低空间告警） |
+| U-61 | **评估盘被快照填满**：`/data/snapshots` 24 条 × ~550 MB 占满 20 GB 根盘（`pruneSnapshots(dir, 24)` 只按条数、不看容量），盘满后持久化写入失败 | `df -h /` = 100%（103 MB 可用）；`du -x -d2 /data` snapshots 12.8 GB；`internal/persistence/persistence.go` 的 `pruneSnapshots`。2026-12-10 三次备份后删除旧快照（sha `b1c42d5d…` / `954068ad…` / `22bf6f9e…`，宿主机 `build/backup/` 各一份）；新内核 `529e824d…` 已上线（条数 24 + 容量 4 GiB + 512 MiB 告警），目录手工修剪至 3.84 GiB，下一次 hourly tick 起由代码维持 | 保留策略与容量脱钩；盘满时评估落盘静默失败 | **已关闭**（条数 24 + 容量 4 GiB + 512 MiB 低空间告警） |
 | U-62 | **两个内核实例互相抢 CLI socket**：`NewCLIModule` 写死 `/opt/asscor/asscor-cli.sock`，`serveCLI` 先 `os.Remove` 再 bind ⇒ 新实例会把正在服务的 socket 摘掉，旧内核 CLI 失联到重启；`ASSCOR_CLI_SOCKET` 因此是死配置 | Lab 2026-12-10 实测（staging 内核启动后现网 CLI `connection refused`）；`internal/cli/module.go:555`、`internal/cli/socket.go:37-43` | 同机第二实例/滚动升级会打断管理面 | **已修复**（`listenSocket` 先探测，拒绝替换活监听；env 生效；3 条 linux 单测） |
 
 ## 10. 阶段计划
