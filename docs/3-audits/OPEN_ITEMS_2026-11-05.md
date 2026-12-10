@@ -2,7 +2,7 @@
 
 > **范围说明（2026-11-30）**：本文只统计 2026-11-27 结案时的旧欠账，`open=0` 不代表新路线图完成；LayeredGraph、Secure Mode TPM 等后续工作见各自专题文档；SRD-DYN 仅属于 ARC，main 不含其代码/文档。
 
-> **当前 open 项：5。** 2026-11-27 旧欠账仍为 0（3 项完成、5 项延后、2 项接受/不做），其余 30 项此前已完成/已验证；
+> **当前 open 项：4。** 2026-11-27 旧欠账仍为 0（3 项完成、5 项延后、2 项接受/不做），其余 30 项此前已完成/已验证；
 > 2026-12-08 分支资产清点 4 项已全部收口：**M-3 已修复**，**M-1、M-2、M-4 已裁定关闭**（见下）。main 不含 I-* 项——TPM 与完整性代码只在 ARC。
 > 2026-12-08 架构依赖与文档一致性新增 **R-1～R-4 共 4 项未关闭**。
 > 2026-12-09 dl360gen9 现网审计新增 **O-1～O-8 共 8 项未关闭**。
@@ -53,7 +53,7 @@
 | O-1 | 部署 | **未修复** | 联邦从未运行：全拓扑 **0 个 `:5099` 监听、0 个 `federation-mod` 进程**；CT930/931/932 各自跑独立 kernel（各监听 `:50051`），不是 master/nodes 联邦形态 | `ss -lntp \| grep 5099`（空） |
 | O-2 | 部署 | **未修复** | 两条互不相通的评估集群：VM910 服务 10 个目标，今日 1430 条；CT930–932 服务 30 个 `asc-agt-nk*`。数据各留本机 `/data`，无汇总层 | `/data/assessments-20261209.jsonl` 主机去重 10 |
 | O-3 | 部署 | **已修复**（2026-12-10） | systemd `ExecStart` 指向的明文 `kernel.ini` 已补（3 行，仅钉 `[global] data_dir=/data`），重启不再出现 `cannot load config`；Secure Mode 按用户授权为纯实验场景临时退出，状态备份在 `/var/lib/asscor/securemode-off-20261210/` | `ls -l /home/asc/asscor/etc/kernel.ini`；重启日志无 `cannot load config` |
-| O-4 | 安全 | **未修复（main 缺口）** | 2026-12-10 已用 **ARC 构建**重建并部署 kernel（`0de3cde2…`），`/data/latest-assessment.json` 带 64 位十六进制 `signature`，`VerifyDocument`=OK、篡改副本=signature mismatch。但 main 的 `WriteDashboardReport` **没有 I-1 签名块**（ARC 独有），所以 main 产出的产物仍无签名；需把 I-1 最小移植到 main 后才能在本分支关闭 | ARC 侧证据见路线图 §9.5.1；`git grep -n "SignJSON" -- internal/persistence`（main 为空） |
+| O-4 | 安全 | **已修复**（2026-12-10） | I-1 已最小移植到 main：`sign.go` 增加 `canonicalJSON`/`SignJSON`/`VerifyJSON`/`VerifyDocument`，`DashboardReport` 增加 `signature` 字段，`WriteDashboardReport` 落盘前签名；测试 `TestSignJSON_RoundTripAndTamper`、`TestWriteDashboardReportSignsAndVerifies`（签名 64 位、`VerifyDocument` OK、篡改副本失败）。TPM 密封密钥（I-3）仍只在 ARC。现网（ARC 构建）已验证：`latest-assessment.json` 签名可验、篡改可检出 | `go test -tags "persistence,integrity" ./internal/persistence`；`go test -tags integrity ./internal/integrity` |
 | O-5 | 运维 | **已修复**（2026-12-10） | 改用自带 systemd timer 做 copytruncate 轮转（VM910 无 logrotate、无外网）：`deploy/logrotate/asscor-logrotate.{sh,service,timer}`，阈值 256 MiB、保留 5 份。实测把 327,624,876 字节轮转为 `.1.gz`（18.3 MB），当前文件归零后 kernel 继续写入 | `systemctl list-timers asscor-logrotate.timer`；`ls -la /var/log/asscor-kernel.log*` |
 | O-6 | 数据 | **已关闭（误报）** | `agents-*.jsonl` 只在 agent **注册/超时**时写。最后一条 `agent registered` 停在 `2026-12-07T04:37:19Z`，此后无注册也无超时（30 个 agent 一直在线）⇒ 事件流为空属正常，不是丢数据 | `tail -c 60M /var/log/asscor-kernel.log` + `grep "agent registered"`；`grep "agent timeout"` 无输出 |
 | O-7 | 运维 | **未修复** | SIEM 出站 `wazuh.internal` DNS 解析失败，每轮评估触发 | 日志 `component=siem` |
@@ -70,8 +70,8 @@
 - 分支治理：4 项（M-1～M-4），已修复 1 项（M-3），已裁定 3 项（M-1、M-2、M-4）
 - 架构与文档新增：4 项（R-1～R-4），均未修复
 - 现网审计新增：8 项（O-1～O-8），均未修复
-- 2026-12-10 关闭：R-3（文档失据已回写）、O-6（误报，事件流为空属正常）、O-3（unit 指向的明文 config 已补）
-- **open：5**（O-1、O-2、O-4、O-7、O-8）
+- 2026-12-10 关闭：R-3（文档失据已回写）、O-6（误报，事件流为空属正常）、O-3（unit 指向的明文 config 已补）、O-4（I-1 最小移植到 main）
+- **open：4**（O-1、O-2、O-7、O-8）
 
 ---
 
