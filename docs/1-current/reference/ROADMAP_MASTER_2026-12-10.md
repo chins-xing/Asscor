@@ -155,6 +155,7 @@
 | U-10 | 快照/归档先 flush；快照旁写 `<snapshot>.jsonl.meta.json`（起止行号/字节/时间窗/总行数）；prune 连带删 meta | `TestSnapshotFlushesBufferAndWritesMeta`（缓冲记录进快照 + meta 行号）、`TestPruneSnapshotsRemovesCompanionMeta` |
 | U-11 | `AppendDurable` = Append + flush + fsync；评估结果与审计写改走该路径 | `TestAppendDurableIsVisibleImmediately`、`TestWriteAssessmentIsDurable`（返回即可从文件读到记录） |
 | U-29 | 评估入口接受 ctx（`AssessContext`/`AssessFromResultsContext`），adapter 管道与逐检查执行均响应取消，部分结果带 `UncertaintyNote` | `TestAssessContextCancelledAbortsBeforeWork`（取消即返回、0 检查）、`TestAssessFromResultsContextCancelledAbortsBeforeCache`（缓存存在也返回取消结果） |
+| U-16 | agent 客户端 TLS 统一 `buildClientTLSConfig`（仅显式 `TLSSkipVerify` 关闭校验）；`diagnoseTLS` 默认校验握手；MISP 仅 `verify_tls=false` 时跳过并 WARN | `TestBuildClientTLSConfigStrictByDefault`、`TestTLSRejectsUnknownAuthority`、`TestTLSRejectsHostnameMismatch`、`TestTLSRejectsExpiredCertificate` |
 
 > **secure mode 恢复材料**（U-19/U-50 关闭时的临时变更）：`/var/lib/asscor/securemode-off-20261210/` 保存 `.asscor-mode`、`.asscor-pw`、`.asscor-secrets.enc`、`kernel.ini.enc`、`securemode-kernel.tpm`；旧内核在 `bin/kernel.bak-20261210-u19`。恢复需旧 run-mode 密码并 `mode enter --password`（重新绑定新二进制哈希）。
 

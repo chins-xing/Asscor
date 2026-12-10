@@ -332,6 +332,8 @@ func (m *Module) ConfigureMISP(baseURL, apiKey string) error {
 
 	client := &http.Client{Timeout: 30 * time.Second}
 	if !m.mispConfig.VerifyTLS {
+		// Explicit opt-out only: [spc.misp] verify_tls=false (audit U-16).
+		logger.WithComponent("spc").Warn("MISP TLS verification DISABLED by [spc.misp] verify_tls=false — not for production")
 		client.Transport = &http.Transport{
 			TLSClientConfig: &tls.Config{InsecureSkipVerify: true},
 		}

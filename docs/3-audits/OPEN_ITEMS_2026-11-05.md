@@ -160,6 +160,7 @@
 - **2026-12-10 关闭 `U-07`**：总线新增 BestEffort/Guaranteed 交付等级（Guaranteed 等容量、不静默丢），注册/超时持久化事件改走 Guaranteed；`GetMetrics` 暴露队列深度与在飞 handler 数。
 - **2026-12-10 关闭 `U-10`/`U-11`**：快照/归档前先 flush，快照附带 `meta.json`（每文件起止行号、字节、时间窗）；`AppendDurable` 让评估结果与审计写入返回即落盘。
 - **2026-12-10 关闭 `U-29`**：评估入口改为接受调用方 ctx（`AssessContext`/`AssessFromResultsContext`），adapter 管道与逐检查执行响应取消，部分结果写入 `UncertaintyNote`；旧签名保持兼容。
+- **2026-12-10 关闭 `U-16`**：agent 客户端 TLS 由单一构造函数决定校验（仅显式 `TLSSkipVerify` 才关闭），诊断握手默认校验；MISP 仅在 `verify_tls=false` 时跳过并告警；补未知 CA/过期/主机名不符用例。
 
 - 延后项保留在本文档的结案表中，不再作为 open 项；触发条件满足时由维护者重新开项。
 - 本文档是清单，不是路线图；路线图另见 `docs/1-current/design/ARCH_DECISIONS_2026-11-27.md` 与各专题审计。

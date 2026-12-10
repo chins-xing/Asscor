@@ -348,6 +348,19 @@ func (a *Agent) tlsServerName() string {
 	return "localhost"
 }
 
+// buildClientTLSConfig is the single place that decides whether the agent
+// verifies the kernel certificate. skipVerify is only ever true when the
+// operator set TLSSkipVerify explicitly (audit U-16).
+func buildClientTLSConfig(roots *x509.CertPool, cert tls.Certificate, serverName string, skipVerify bool) *tls.Config {
+	return &tls.Config{
+		Certificates:       []tls.Certificate{cert},
+		RootCAs:            roots,
+		ServerName:         serverName,
+		MinVersion:         tls.VersionTLS12,
+		InsecureSkipVerify: skipVerify,
+	}
+}
+
 func (a *Agent) connect() error {
 	var tlsConfig *tls.Config
 	if a.cfg.TLSEnabled {
@@ -388,15 +401,8 @@ func (a *Agent) connect() error {
 			"ca_sha256", caFPShort,
 			"agent_sha256", agentFPShort)
 
-		tlsConfig = &tls.Config{
-			Certificates: []tls.Certificate{agentCert},
-			RootCAs:      caPool,
-			ServerName:   a.tlsServerName(),
-			MinVersion:   tls.VersionTLS12,
-		}
-
+		tlsConfig = buildClientTLSConfig(caPool, agentCert, a.tlsServerName(), a.cfg.TLSSkipVerify)
 		if a.cfg.TLSSkipVerify {
-			tlsConfig.InsecureSkipVerify = true
 			logger.WithComponent("agent").Warn("TLS certificate verification is DISABLED — not for production use")
 		}
 	}
@@ -435,15 +441,7 @@ func (a *Agent) connect() error {
 				return fmt.Errorf("TLS connect failed, re-read agent cert error: %w (original: %v)", agentErr, err)
 			}
 
-			retryTLSConfig := &tls.Config{
-				Certificates: []tls.Certificate{agentCert},
-				RootCAs:      caPool,
-				ServerName:   a.tlsServerName(),
-				MinVersion:   tls.VersionTLS12,
-			}
-			if a.cfg.TLSSkipVerify {
-				retryTLSConfig.InsecureSkipVerify = true
-			}
+			retryTLSConfig := buildClientTLSConfig(caPool, agentCert, a.tlsServerName(), a.cfg.TLSSkipVerify)
 
 			a.client = NewClient(a.cfg.KernelAddr, retryTLSConfig)
 			if retryErr := a.client.Connect(); retryErr != nil {
@@ -471,12 +469,27 @@ func (a *Agent) diagnoseTLS() {
 	}
 
 	dialer := &net.Dialer{Timeout: 5 * time.Second}
-	diagConn, err := tls.DialWithDialer(dialer, "tcp", a.cfg.KernelAddr, &tls.Config{
-		InsecureSkipVerify: true,
-		MinVersion:         tls.VersionTLS12,
-	})
+	diagCfg := &tls.Config{
+		ServerName: a.tlsServerName(),
+		MinVersion: tls.VersionTLS12,
+	}
+	// Verification stays on unless the operator explicitly disabled it: the
+	// diagnostic must not establish an unauthenticated channel in a production
+	// configuration (audit U-16). Without skip-verify we still get the exact
+	// handshake error (unknown authority / expired / hostname mismatch), which
+	// is the actionable part of the diagnosis.
+	if a.cfg.TLSSkipVerify {
+		diagCfg.InsecureSkipVerify = true
+	} else if caPEM, readErr := os.ReadFile(filepath.Join(certDir, "ca.crt")); readErr == nil {
+		pool := x509.NewCertPool()
+		if pool.AppendCertsFromPEM(caPEM) {
+			diagCfg.RootCAs = pool
+		}
+	}
+	diagConn, err := tls.DialWithDialer(dialer, "tcp", a.cfg.KernelAddr, diagCfg)
 	if err != nil {
-		logger.WithComponent("agent").Error("TLS diagnose: cannot connect even with skip-verify", "error", err)
+		logger.WithComponent("agent").Error("TLS diagnose: handshake failed",
+			"error", err, "skip_verify", a.cfg.TLSSkipVerify)
 		return
 	}
 	defer diagConn.Close()
