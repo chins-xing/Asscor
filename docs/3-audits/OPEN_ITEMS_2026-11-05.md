@@ -156,6 +156,7 @@
 - **2026-12-10 关闭 `U-61`**：快照保留改为「条数 24 + 容量 4 GiB」双上限并加 512 MiB 低空间告警；`TestPruneSnapshotsBySize` 覆盖「条数未超但容量超」的场景。
 - **2026-12-10 关闭 `U-09`/`U-13`**：Stop 分阶段等待三个后台循环（含 shutdown 快照/归档），杜绝 0 字节快照；`Append(dataset)` 加白名单，拒绝路径穿越。
 - **2026-12-10 关闭 `U-15`/`U-30`**：脚本路径校验统一（`resolveScriptPath`，穿越在 stat 前拒绝）；`AssessFromResults` 命中与未命中都返回独立副本，调用方修改不再污染缓存。
+- **2026-12-10 关闭 `U-08`**：Bus 的 `Publish`/`Stop` 用同一把锁保护 `closing` 与 `wg.Add`，消除 Add/Wait 竞态；新增并发压力用例，CI 增加 kernel+persistence 的 `-race` 步骤。
 
 - 延后项保留在本文档的结案表中，不再作为 open 项；触发条件满足时由维护者重新开项。
 - 本文档是清单，不是路线图；路线图另见 `docs/1-current/design/ARCH_DECISIONS_2026-11-27.md` 与各专题审计。

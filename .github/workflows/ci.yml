@@ -79,6 +79,12 @@ jobs:
           ASSCOR_TPM_PATH=/tmp/swtpm-asc.sock ASSCOR_TPM_PCRS=23 \
             go test ./internal/securemode -run 'TestRealTPMPCRPolicyRejectsChange' -v
 
+      # Race detector for the concurrency-critical packages (audit U-08, U-35):
+      # the kernel bus Stop/Publish lifecycle and persistence's background loops.
+      # Local Windows dev hosts have no cgo, so this only runs here.
+      - name: Race (kernel bus + persistence)
+        run: go test -race -tags "persistence,integrity" ./internal/kernel/... ./internal/persistence/...
+
       - name: Test (no tags — kernel + always-compiled packages)
         run: go test ./internal/...
 

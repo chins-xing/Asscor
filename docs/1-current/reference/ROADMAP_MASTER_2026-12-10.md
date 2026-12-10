@@ -33,7 +33,7 @@
 | ID | 来源 | 项 | 现状 | 验收标准 | 归属 |
 |---|---|---|---|---|---|
 | U-07 | §7.1 | Bus 异步 Publish 满载时静默丢消息（`DroppedCount++` 后跳过） | 已核对属实（`internal/kernel/bus.go:123,146`） | 定义交付等级；关键事件走持久化/可重放；暴露队列深度与丢弃数 | 可执行 |
-| U-08 | §7.2 | Bus.Stop 与 Publish 的 WaitGroup 生命周期竞态 | 已核对属实（`bus.go:128` 与 `220-228`） | `-race` 下并发 Stop/Publish 无 panic/泄漏；加压力测试 | 可执行 |
+| U-08 | §7.2 | Bus.Stop 与 Publish 的 WaitGroup 生命周期竞态 | **已关闭**（2026-12-10）：`Publish` 在总线读锁内检查 `closing` 并完成 `wg.Add`，`Stop` 在同一写锁内置 `closing` 后再 `wg.Wait`，Add 不可能与 Wait 并发；新增 100 轮并发 Stop/Publish 压力用例，CI 增加 `-race` 步骤 | `-race` 下并发 Stop/Publish 无 panic/泄漏；加压力测试 | **已关闭** |
 | U-09 | §7.3 | Persistence.Stop 不等三个后台循环退出 | **已关闭**（2026-12-10）：Stop 先退订总线、等 flushLoop 退出并 flush/关闭 writers，再等 cleanupLoop/backupLoop（快照+归档写完），带 30s/120s 超时保护。Lab 曾实测 0 字节 shutdown 快照（`snapshot-20261210-040931.jsonl`） | Stop 返回后无后台 goroutine；文件末尾完整 | **已关闭** |
 | U-10 | §7.4 | 快照/归档不 flush 缓冲区，且 `m.mu` 非 writer 一致性屏障 | 已核对属实（`persistence.go:514-553`） | 快照记录起止序号；持续写压力下恢复记录数可核对 | 可执行 |
 | U-11 | 路线图A §3.5 | Append 成功 ≠ 落盘（bufio + 30s flush） | 已核对（`flushTicker 30s`） | 区分 AppendBuffered/Flush/Sync；关键事件同步路径 | 可执行 |
@@ -150,6 +150,7 @@
 | U-13 | `Append` 增加 dataset 白名单校验（`assessments`/`audit`/`commands`/`agents`/`cve_cache`/…），非法名在 marshal 与建 writer 之前拒绝 | `TestAppendRejectsTraversalDataset`（`../escape`、`a/b`、绝对路径、NUL、空串全部拒绝，目录内无越界文件） |
 | U-15 | `ValidateScript` 与 `ExecuteCustom` 共用 `resolveScriptPath`；穿越路径在 stat 之前拒绝，绝对路径拒绝，`scripts/` 回退只对裸名生效 | `TestValidateScriptRejectsTraversal`（`../outside.sh`、绝对路径、`../run.sh` 全部拒绝；`run.sh`/`scripts/deploy.sh` 仍可解析） |
 | U-30 | `AssessFromResults` 命中/未命中都返回独立副本（切片、map、ATT&CK 指针结构、PrismIR 均拷贝） | `TestAssessFromResultsReturnsIndependentCopy`（改写 score/Checks/Extra/WeightShift 不污染后续命中） |
+| U-08 | `Publish` 持读锁完成 `closing` 检查与 `wg.Add`，`Stop` 持写锁置 `closing` 后 `wg.Wait`；压测 100 轮 × 4 并发 × 200 次 | `TestPublishConcurrentWithStop`；CI `-race` 步骤（kernel + persistence） |
 
 > **secure mode 恢复材料**（U-19/U-50 关闭时的临时变更）：`/var/lib/asscor/securemode-off-20261210/` 保存 `.asscor-mode`、`.asscor-pw`、`.asscor-secrets.enc`、`kernel.ini.enc`、`securemode-kernel.tpm`；旧内核在 `bin/kernel.bak-20261210-u19`。恢复需旧 run-mode 密码并 `mode enter --password`（重新绑定新二进制哈希）。
 
