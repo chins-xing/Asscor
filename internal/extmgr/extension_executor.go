@@ -222,17 +222,9 @@ func (e *ExtensionExecutor) ExecuteCustom(ctx context.Context, spec ExtensionSpe
 	config := e.resolveConfig(spec)
 
 	cleanInstallPath := filepath.Clean(spec.InstallPath)
-	scriptPath := filepath.Join(cleanInstallPath, script)
-	if _, err := os.Stat(scriptPath); os.IsNotExist(err) {
-		scriptPath = filepath.Join(cleanInstallPath, "scripts", script)
-		if _, err := os.Stat(scriptPath); os.IsNotExist(err) {
-			return nil, fmt.Errorf("script %s not found in extension %s", script, spec.ID)
-		}
-	}
-
-	if !strings.HasPrefix(filepath.Clean(scriptPath), cleanInstallPath+string(os.PathSeparator)) &&
-		filepath.Clean(scriptPath) != cleanInstallPath {
-		return nil, fmt.Errorf("script path traversal detected: %s", script)
+	scriptPath, err := e.resolveScriptPath(spec, script)
+	if err != nil {
+		return nil, err
 	}
 
 	if !e.isCommandAllowed(scriptPath) {
@@ -311,14 +303,10 @@ func (e *ExtensionExecutor) resolveBinary(spec ExtensionSpec, config ExecutionCo
 }
 
 func (e *ExtensionExecutor) ValidateScript(ctx context.Context, spec ExtensionSpec, script string) error {
-	scriptPath := filepath.Join(spec.InstallPath, script)
-	if _, err := os.Stat(scriptPath); os.IsNotExist(err) {
-		scriptPath = filepath.Join(spec.InstallPath, "scripts", script)
-		if _, err := os.Stat(scriptPath); os.IsNotExist(err) {
-			return fmt.Errorf("script %s not found", script)
-		}
+	scriptPath, err := e.resolveScriptPath(spec, script)
+	if err != nil {
+		return err
 	}
-
 	data, err := os.ReadFile(scriptPath)
 	if err != nil {
 		return err
@@ -329,6 +317,46 @@ func (e *ExtensionExecutor) ValidateScript(ctx context.Context, spec ExtensionSp
 	}
 
 	return nil
+}
+
+// resolveScriptPath is the single script-path rule shared by ValidateScript
+// and ExecuteCustom (audit U-15). A script must be a relative path whose
+// cleaned form stays strictly inside spec.InstallPath; bare names also fall
+// back to <install>/scripts/<name>. Traversal is rejected *before* any stat,
+// so a path that exists outside the extension directory is never accepted.
+func (e *ExtensionExecutor) resolveScriptPath(spec ExtensionSpec, script string) (string, error) {
+	install := filepath.Clean(spec.InstallPath)
+	if install == "" || install == "." {
+		return "", fmt.Errorf("extension %s has an invalid install path %q", spec.ID, spec.InstallPath)
+	}
+	if script == "" || filepath.IsAbs(script) {
+		return "", fmt.Errorf("script %q must be a relative path inside extension %s", script, spec.ID)
+	}
+
+	candidates := []string{filepath.Join(install, script)}
+	// The <install>/scripts/ fallback only applies to bare names: a script
+	// that carries a path ("../x", "a/../b") must resolve under its own
+	// cleaned path, otherwise the fallback could turn a traversal into an
+	// inside-the-tree hit.
+	if filepath.Base(script) == script && script != "." && script != ".." {
+		candidates = append(candidates, filepath.Join(install, "scripts", script))
+	}
+	var traversal error
+	for _, candidate := range candidates {
+		candidate = filepath.Clean(candidate)
+		rel, err := filepath.Rel(install, candidate)
+		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) || filepath.IsAbs(rel) {
+			traversal = fmt.Errorf("script path traversal detected: %s", script)
+			continue
+		}
+		if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
+			return candidate, nil
+		}
+	}
+	if traversal != nil {
+		return "", traversal
+	}
+	return "", fmt.Errorf("script %s not found in extension %s", script, spec.ID)
 }
 
 func DefaultExecutionConfig() ExecutionConfig {

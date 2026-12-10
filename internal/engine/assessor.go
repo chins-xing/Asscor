@@ -5,6 +5,7 @@ package engine
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"math"
 	"os"
@@ -327,7 +328,7 @@ func (a *Assessor) AssessFromResults(hostID string, hostname string, checkResult
 	if cached, ok := a.resultsCache.Load(cacheKey); ok {
 		cachedResult := cached.(*model.AssessmentResult)
 		if time.Since(cachedResult.Timestamp) < 5*time.Minute {
-			return cachedResult
+			return cloneAssessmentResult(cachedResult)
 		}
 		a.resultsCache.Delete(cacheKey)
 	}
@@ -372,8 +373,56 @@ func (a *Assessor) AssessFromResults(hostID string, hostname string, checkResult
 	a.scoringEngine.Hooks().Execute(ctx, PhasePostReport, result)
 
 	a.resultsCache.Store(cacheKey, result)
+	// Hand the caller a copy: the cached object must not be mutable through the
+	// returned pointer (audit U-30). The copy also protects the miss path.
+	return cloneAssessmentResult(result)
+}
 
-	return result
+// cloneAssessmentResult returns an independent copy of an assessment result,
+// including the slices, maps and pointed-to ATT&CK structures a caller could
+// otherwise mutate through the cache (audit U-30).
+func cloneAssessmentResult(r *model.AssessmentResult) *model.AssessmentResult {
+	if r == nil {
+		return nil
+	}
+	c := *r
+	c.Checks = append([]model.CheckResult(nil), r.Checks...)
+	c.SPCCVEs = append([]model.SPCCVEInfo(nil), r.SPCCVEs...)
+	c.ATTACKCoverage = append([]model.ATTACKCoverageInfo(nil), r.ATTACKCoverage...)
+	c.ATTACKFailedTechs = append([]string(nil), r.ATTACKFailedTechs...)
+	c.EdgeFactorChain = append([]model.EdgeFactorObservation(nil), r.EdgeFactorChain...)
+	c.PrismIR = append(json.RawMessage(nil), r.PrismIR...)
+
+	if len(r.ATTACKAPTMatches) > 0 {
+		c.ATTACKAPTMatches = make([]model.ATTACKAPTMatchInfo, len(r.ATTACKAPTMatches))
+		for i, m := range r.ATTACKAPTMatches {
+			m.OverlapTech = append([]string(nil), m.OverlapTech...)
+			c.ATTACKAPTMatches[i] = m
+		}
+	}
+	if r.ATTACKKillChain != nil {
+		kc := *r.ATTACKKillChain
+		kc.Stages = append([]model.ATTACKKillChainStage(nil), r.ATTACKKillChain.Stages...)
+		c.ATTACKKillChain = &kc
+	}
+	if r.ATTACKPredictedRisk != nil {
+		pr := *r.ATTACKPredictedRisk
+		pr.Recommendations = append([]string(nil), r.ATTACKPredictedRisk.Recommendations...)
+		c.ATTACKPredictedRisk = &pr
+	}
+	if r.DomainWeightShift != nil {
+		c.DomainWeightShift = make(map[string]float64, len(r.DomainWeightShift))
+		for k, v := range r.DomainWeightShift {
+			c.DomainWeightShift[k] = v
+		}
+	}
+	if r.DomainScores.Extra != nil {
+		c.DomainScores.Extra = make(map[string]float64, len(r.DomainScores.Extra))
+		for k, v := range r.DomainScores.Extra {
+			c.DomainScores.Extra[k] = v
+		}
+	}
+	return &c
 }
 
 func (a *Assessor) runChecksConcurrently(items []model.CheckItem, result *model.AssessmentResult) {
