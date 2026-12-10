@@ -2,6 +2,7 @@ package kernel
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"testing"
 	"time"
@@ -144,5 +145,87 @@ func TestPublishConcurrentWithStop(t *testing.T) {
 		}
 		b.Stop()
 		wg.Wait()
+	}
+}
+
+// TestPublishGuaranteedWaitsForCapacity is the U-07 regression: a guaranteed
+// publish must wait for capacity (bounded by ctx) instead of silently dropping
+// like the best-effort path.
+func TestPublishGuaranteedWaitsForCapacity(t *testing.T) {
+	b := NewBus(1)
+	release := make(chan struct{})
+	started := make(chan struct{}, 1)
+	b.Subscribe("guaranteed", "s", func(ctx context.Context, msg Message) error {
+		select {
+		case started <- struct{}{}:
+		default:
+		}
+		<-release
+		return nil
+	})
+	defer b.Stop()
+
+	if err := b.PublishWith(context.Background(), Message{Topic: "guaranteed"}, DeliveryGuaranteed); err != nil {
+		t.Fatalf("first guaranteed publish: %v", err)
+	}
+	<-started
+
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	err := b.PublishWith(ctx, Message{Topic: "guaranteed"}, DeliveryGuaranteed)
+	if err == nil {
+		t.Fatal("second guaranteed publish must block until ctx expires, not drop")
+	}
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("error = %v, want context.DeadlineExceeded", err)
+	}
+	if elapsed := time.Since(start); elapsed < 50*time.Millisecond {
+		t.Errorf("returned after %v, want it to wait for capacity", elapsed)
+	}
+	close(release)
+}
+
+// TestBusMetricsExposeDepth covers U-07's observability requirement: queue
+// depth and in-flight handlers must be visible, and the guaranteed path must
+// not increment DroppedCount.
+func TestBusMetricsExposeDepth(t *testing.T) {
+	b := NewBus(1)
+	release := make(chan struct{})
+	started := make(chan struct{}, 1)
+	b.Subscribe("metrics", "s", func(ctx context.Context, msg Message) error {
+		select {
+		case started <- struct{}{}:
+		default:
+		}
+		<-release
+		return nil
+	})
+	defer b.Stop()
+
+	if err := b.PublishWith(context.Background(), Message{Topic: "metrics"}, DeliveryGuaranteed); err != nil {
+		t.Fatalf("publish: %v", err)
+	}
+	<-started
+	metrics := b.GetMetrics()
+	if metrics.QueueDepth < 1 {
+		t.Errorf("QueueDepth = %d, want >= 1", metrics.QueueDepth)
+	}
+	if metrics.InFlight < 1 {
+		t.Errorf("InFlight = %d, want >= 1", metrics.InFlight)
+	}
+	if metrics.DroppedCount != 0 {
+		t.Errorf("DroppedCount = %d, want 0 for guaranteed delivery", metrics.DroppedCount)
+	}
+	close(release)
+}
+
+// TestPublishGuaranteedAfterStop pins the closed-bus contract.
+func TestPublishGuaranteedAfterStop(t *testing.T) {
+	b := NewBus(1)
+	b.Stop()
+	err := b.PublishWith(context.Background(), Message{Topic: "x"}, DeliveryGuaranteed)
+	if !errors.Is(err, ErrBusClosed) {
+		t.Fatalf("error = %v, want ErrBusClosed", err)
 	}
 }

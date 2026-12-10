@@ -30,7 +30,27 @@ type BusMetrics struct {
 	ErrorCount   int64
 	MessageCount int64
 	DroppedCount int64
+	// QueueDepth / InFlight expose how close the bus is to dropping: the
+	// dispatch semaphore depth and the number of handlers holding a
+	// concurrency slot (audit U-07).
+	QueueDepth int
+	InFlight   int
 }
+
+// DeliveryLevel defines what PublishWith does when the bus is saturated.
+type DeliveryLevel int
+
+const (
+	// DeliveryBestEffort drops the message when the concurrency or dispatch
+	// slots are full, and counts it in DroppedCount (historical behavior).
+	DeliveryBestEffort DeliveryLevel = iota
+	// DeliveryGuaranteed waits for capacity (bounded by the caller's context)
+	// instead of dropping. Use it for events whose loss is data loss.
+	DeliveryGuaranteed
+)
+
+// ErrBusClosed is returned by DeliveryGuaranteed publishes issued after Stop.
+var ErrBusClosed = fmt.Errorf("bus: closed")
 
 type Bus struct {
 	mu            sync.RWMutex
@@ -108,6 +128,22 @@ func (b *Bus) UnsubscribeAll(id string) {
 }
 
 func (b *Bus) Publish(ctx context.Context, msg Message) {
+	_ = b.PublishWith(ctx, msg, DeliveryBestEffort)
+}
+
+// PublishWith publishes msg at the requested delivery level. BestEffort keeps
+// the historical drop-and-count behavior; Guaranteed blocks until the bus has
+// capacity for every subscriber and returns an error instead of silently
+// dropping (audit U-07).
+func (b *Bus) PublishWith(ctx context.Context, msg Message, level DeliveryLevel) error {
+	if level == DeliveryGuaranteed {
+		return b.publishGuaranteed(ctx, msg)
+	}
+	b.publishBestEffort(ctx, msg)
+	return nil
+}
+
+func (b *Bus) publishBestEffort(ctx context.Context, msg Message) {
 	b.mu.RLock()
 	defer b.mu.RUnlock()
 	if b.closing {
@@ -164,6 +200,92 @@ func (b *Bus) Publish(ctx context.Context, msg Message) {
 	}
 }
 
+// publishGuaranteed admits the message for every subscriber before returning:
+// it waits for a concurrency slot and a dispatch slot per subscriber, bounded
+// by ctx. Admission is all-or-nothing: if ctx expires (or the bus stops) no
+// handler is started for this message, so the caller can persist/retry it
+// without risking duplicate delivery (audit U-07).
+func (b *Bus) publishGuaranteed(ctx context.Context, msg Message) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	b.mu.RLock()
+	if b.closing {
+		b.mu.RUnlock()
+		return ErrBusClosed
+	}
+	subs := make([]subscriber, len(b.subscribers[msg.Topic]))
+	copy(subs, b.subscribers[msg.Topic])
+	b.mu.RUnlock()
+
+	atomic.AddInt64(&b.metrics.MessageCount, 1)
+	if len(subs) == 0 {
+		return nil
+	}
+
+	acquiredGoroutines := 0
+	acquiredDispatch := 0
+	release := func() {
+		for i := 0; i < acquiredDispatch; i++ {
+			<-b.dispatchSem
+		}
+		for i := 0; i < acquiredGoroutines; i++ {
+			<-b.maxGoroutines
+		}
+	}
+	for range subs {
+		select {
+		case b.maxGoroutines <- struct{}{}:
+			acquiredGoroutines++
+		case <-ctx.Done():
+			release()
+			return ctx.Err()
+		}
+	}
+	for range subs {
+		select {
+		case b.dispatchSem <- struct{}{}:
+			acquiredDispatch++
+		case <-ctx.Done():
+			release()
+			return ctx.Err()
+		}
+	}
+
+	b.mu.RLock()
+	if b.closing {
+		b.mu.RUnlock()
+		release()
+		return ErrBusClosed
+	}
+	b.wg.Add(len(subs))
+	b.mu.RUnlock()
+
+	for _, sub := range subs {
+		go func(s subscriber) {
+			defer func() {
+				<-b.maxGoroutines
+				<-b.dispatchSem
+				if r := recover(); r != nil {
+					atomic.AddInt64(&b.metrics.PanicCount, 1)
+					logger.WithComponent("bus").Error("subscriber panic", "subscriber", s.id, "topic", msg.Topic, "panic", r, "total_panics", atomic.LoadInt64(&b.metrics.PanicCount))
+				}
+				b.wg.Done()
+			}()
+			select {
+			case <-ctx.Done():
+				return
+			default:
+				if err := s.handler(ctx, msg); err != nil {
+					atomic.AddInt64(&b.metrics.ErrorCount, 1)
+					logger.WithComponent("bus").Error("subscriber error", "subscriber", s.id, "topic", msg.Topic, "error", err)
+				}
+			}
+		}(sub)
+	}
+	return nil
+}
+
 func (b *Bus) PublishSync(ctx context.Context, msg Message) []error {
 	b.mu.RLock()
 	subs := make([]subscriber, len(b.subscribers[msg.Topic]))
@@ -205,6 +327,8 @@ func (b *Bus) GetMetrics() BusMetrics {
 		ErrorCount:   atomic.LoadInt64(&b.metrics.ErrorCount),
 		MessageCount: atomic.LoadInt64(&b.metrics.MessageCount),
 		DroppedCount: atomic.LoadInt64(&b.metrics.DroppedCount),
+		QueueDepth:   len(b.dispatchSem),
+		InFlight:     len(b.maxGoroutines),
 	}
 }
 
