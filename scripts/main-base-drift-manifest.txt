@@ -34,7 +34,7 @@
 # ============================================================================
 
 # ---- 研究接线（底座文件被研究线改动过，按规则④留在 ARC）----
-45ead9c494bbddaea12ca9d7edfa989865a34902  b712336227c0483464df2d9fc323e48bbd1d71df  internal/engine/assessor.go #  legacy  评分路径回填观测链（evaluateEdgeFactorChain）；main  侧已随  Task  39  带入方向①  的共享贝叶斯域分（ConfidencePolicyFromConfig/legacyCheckInputs）
+fb1459db5997569461b97eb4c9da3af9752f6229  47fb816bcc0b3552855a92c413da5f00e13cf046  internal/engine/assessor.go #  legacy  评分路径回填观测链（evaluateEdgeFactorChain）；main  侧已随  Task  39  带入方向①  的共享贝叶斯域分（ConfidencePolicyFromConfig/legacyCheckInputs）
 0f157c806835eb8d632a271367034896d99e3a71  31f3db0e10161f1f39ef646823c5ddbfb10fd9fe  internal/engine/ssam/adapter_engine.go  # 插件路径的合成策略钩子回填观测链；main 侧已随 Task 39 带入 SetAcceptByLowerBound（ARC 版只多观测链）
 ca50557000643e66a46d1cbfdf31cac742b08808  ffeb423620cb8f24fa3a6de0a59d28b5ad745403  internal/engine/ssam/edgefactor.go  # ARC-only（有意差异）：`activationsFromResults` 返回前调 `edgefactor.CollapseToFactors`（Task 18 合成层双条目折叠）；这是研究线 V/G/C 装配钩子，main 的产品路径不装载 V/G/C ⇒ 不移植
 5361bbe362214a5af2e1df5394066a9d110c0acc  fc28f79e0e11bb995046994c2897a5c18d031a33  internal/kernel/persistence_types.go  # 落盘结构增 additive 字段 EdgeFactorChain；main 另加 signature 字段（I-1 移植）
