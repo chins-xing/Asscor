@@ -208,7 +208,26 @@ func (a *Assessor) AssessContext(ctx context.Context, hostID string, hostname st
 	a.scoringEngine.Hooks().Execute(ctx, PhasePreReport, result)
 	a.scoringEngine.Hooks().Execute(ctx, PhasePostReport, result)
 
+	a.validateSemantics(result)
 	return result
+}
+
+// validateSemantics logs and annotates a result that breaks the documented
+// SSAM output contract (audit U-06). The result is still returned so a single
+// module cannot take the assessment down, but the uncertainty note marks it as
+// not a clean verdict; the ranges themselves are asserted in tests.
+func (a *Assessor) validateSemantics(result *model.AssessmentResult) {
+	violations := model.ValidateSemantics(result)
+	if len(violations) == 0 {
+		return
+	}
+	for _, v := range violations {
+		logger.WithComponent("assessor").Error("semantic violation",
+			"host_id", result.HostID, "field", v.Field, "detail", v.Detail)
+	}
+	if result.UncertaintyNote == "" {
+		result.UncertaintyNote = "semantic validation failed: " + violations[0].String()
+	}
 }
 
 func (a *Assessor) buildEmptyResult(result *model.AssessmentResult) *model.AssessmentResult {
@@ -411,6 +430,7 @@ func (a *Assessor) AssessFromResultsContext(ctx context.Context, hostID string, 
 	a.scoringEngine.Hooks().Execute(ctx, PhasePreReport, result)
 	a.scoringEngine.Hooks().Execute(ctx, PhasePostReport, result)
 
+	a.validateSemantics(result)
 	a.resultsCache.Store(cacheKey, result)
 	// Hand the caller a copy: the cached object must not be mutable through the
 	// returned pointer (audit U-30). The copy also protects the miss path.
