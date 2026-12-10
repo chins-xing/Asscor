@@ -153,7 +153,7 @@
 
 | ID | 项 | 证据 | 影响 | 归属 |
 |---|---|---|---|---|
-| U-61 | **评估盘被快照填满**：`/data/snapshots` 24 条 × ~550 MB 占满 20 GB 根盘（`pruneSnapshots(dir, 24)` 只按条数、不看容量），盘满后持久化写入失败 | `df -h /` = 100%（103 MB 可用）；`du -x -d2 /data` snapshots 12.8 GB；`internal/persistence/persistence.go:584`。2026-12-10 两次备份后删除旧快照（`/root/asscor-snapshots-old-20261210.tar.zst` sha `b1c42d5d…`、`asscor-snapshots-old2-20261210.tar.zst` sha `954068ad…`，宿主机 `build/backup/` 各一份），现留 3 条、盘 43%。**注意：每次 kernel 停机/重启都会生成一份 ~550 MB 快照**；按 24 条保留估算稳态 ~13 GB，叠加系统与评估数据约 19–20 GB ⇒ 约 21 小时内会再次占满 | 保留策略与容量脱钩；盘满时评估落盘静默失败（`/var/lib/asscor/latest-assessment.json` 停在 11-30，真实写入在 cwd 相对的 `data/`） | 可执行（按容量修剪 + 低空间告警）；保留窗口本身待决策 |
+| U-61 | **评估盘被快照填满**：`/data/snapshots` 24 条 × ~550 MB 占满 20 GB 根盘（`pruneSnapshots(dir, 24)` 只按条数、不看容量），盘满后持久化写入失败 | `df -h /` = 100%（103 MB 可用）；`du -x -d2 /data` snapshots 12.8 GB；`internal/persistence/persistence.go` 的 `pruneSnapshots`。2026-12-10 两次备份后删除旧快照（sha `b1c42d5d…` / `954068ad…`，宿主机 `build/backup/` 各一份）；新增容量上限后新内核重新上线 | 保留策略与容量脱钩；盘满时评估落盘静默失败 | **已关闭**（条数 24 + 容量 4 GiB + 512 MiB 低空间告警） |
 | U-62 | **两个内核实例互相抢 CLI socket**：`NewCLIModule` 写死 `/opt/asscor/asscor-cli.sock`，`serveCLI` 先 `os.Remove` 再 bind ⇒ 新实例会把正在服务的 socket 摘掉，旧内核 CLI 失联到重启；`ASSCOR_CLI_SOCKET` 因此是死配置 | Lab 2026-12-10 实测（staging 内核启动后现网 CLI `connection refused`）；`internal/cli/module.go:555`、`internal/cli/socket.go:37-43` | 同机第二实例/滚动升级会打断管理面 | **已修复**（`listenSocket` 先探测，拒绝替换活监听；env 生效；3 条 linux 单测） |
 
 ## 10. 阶段计划
