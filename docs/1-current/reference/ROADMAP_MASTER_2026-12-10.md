@@ -35,8 +35,8 @@
 | U-07 | §7.1 | Bus 异步 Publish 满载时静默丢消息（`DroppedCount++` 后跳过） | **已关闭**（2026-12-10）：新增 `DeliveryLevel`（BestEffort 保留丢+计数；Guaranteed 在 ctx 限期内等待容量，**不丢弃**，关闭返回 `ErrBusClosed`，全有或全无地接纳后起 handler）；`agent.registered`/`agent.timeout`（持久化审计写）改为 Guaranteed（5s 上限）；评估结果本就走 `PublishSync`；`GetMetrics` 新增 `QueueDepth`/`InFlight` | 定义交付等级；关键事件走持久化/可重放；暴露队列深度与丢弃数 | **已关闭** |
 | U-08 | §7.2 | Bus.Stop 与 Publish 的 WaitGroup 生命周期竞态 | **已关闭**（2026-12-10）：`Publish` 在总线读锁内检查 `closing` 并完成 `wg.Add`，`Stop` 在同一写锁内置 `closing` 后再 `wg.Wait`，Add 不可能与 Wait 并发；新增 100 轮并发 Stop/Publish 压力用例，CI 增加 `-race` 步骤 | `-race` 下并发 Stop/Publish 无 panic/泄漏；加压力测试 | **已关闭** |
 | U-09 | §7.3 | Persistence.Stop 不等三个后台循环退出 | **已关闭**（2026-12-10）：Stop 先退订总线、等 flushLoop 退出并 flush/关闭 writers，再等 cleanupLoop/backupLoop（快照+归档写完），带 30s/120s 超时保护。Lab 曾实测 0 字节 shutdown 快照（`snapshot-20261210-040931.jsonl`） | Stop 返回后无后台 goroutine；文件末尾完整 | **已关闭** |
-| U-10 | §7.4 | 快照/归档不 flush 缓冲区，且 `m.mu` 非 writer 一致性屏障 | 已核对属实（`persistence.go:514-553`） | 快照记录起止序号；持续写压力下恢复记录数可核对 | 可执行 |
-| U-11 | 路线图A §3.5 | Append 成功 ≠ 落盘（bufio + 30s flush） | 已核对（`flushTicker 30s`） | 区分 AppendBuffered/Flush/Sync；关键事件同步路径 | 可执行 |
+| U-10 | §7.4 | 快照/归档不 flush 缓冲区，且 `m.mu` 非 writer 一致性屏障 | **已关闭**（2026-12-10）：快照/归档开头先 `flushAll()`；每份快照写 `<snapshot>.jsonl.meta.json`（每文件 `first_line`/`last_line`/`bytes`、复制起止时间、总行数），prune 连带删除 meta 并计入容量 | 快照记录起止序号；持续写压力下恢复记录数可核对 | **已关闭** |
+| U-11 | 路线图A §3.5 | Append 成功 ≠ 落盘（bufio + 30s flush） | **已关闭**（2026-12-10）：新增 `AppendDurable`（写入后 flush+fsync）；`WriteAssessment`/`WriteAudit` 走该路径，通用 `Append` 保持 30s 缓冲语义并注释说明 | 区分 AppendBuffered/Flush/Sync；关键事件同步路径 | **已关闭** |
 | U-12 | 路线图A §3.6 | 快照/归档缺恢复、校验、版本迁移链路 | 已核对：无 restore 工具 | 提供恢复工具 + 一次恢复演练记录 | 可执行 |
 
 ## 3. P1：安全边界（4 项）
@@ -152,6 +152,8 @@
 | U-30 | `AssessFromResults` 命中/未命中都返回独立副本（切片、map、ATT&CK 指针结构、PrismIR 均拷贝） | `TestAssessFromResultsReturnsIndependentCopy`（改写 score/Checks/Extra/WeightShift 不污染后续命中） |
 | U-08 | `Publish` 持读锁完成 `closing` 检查与 `wg.Add`，`Stop` 持写锁置 `closing` 后 `wg.Wait`；压测 100 轮 × 4 并发 × 200 次 | `TestPublishConcurrentWithStop`；CI `-race` 步骤（kernel + persistence） |
 | U-07 | 总线交付等级：BestEffort 维持丢+计数；Guaranteed 等容量、ctx 超时返回错误、不丢；注册/超时事件改走 Guaranteed；指标暴露 QueueDepth/InFlight。Lab 实测发现「准入 ctx 被调用方 cancel 后 handler 会被跳过」，已改为 ctx 只约束准入（投递用 `context.WithoutCancel`） | `TestPublishGuaranteedWaitsForCapacity`、`TestBusMetricsExposeDepth`、`TestPublishGuaranteedAfterStop`、`TestPublishGuaranteedDeliversAfterAdmissionCancel`（后者的失败即 Lab 现象） |
+| U-10 | 快照/归档先 flush；快照旁写 `<snapshot>.jsonl.meta.json`（起止行号/字节/时间窗/总行数）；prune 连带删 meta | `TestSnapshotFlushesBufferAndWritesMeta`（缓冲记录进快照 + meta 行号）、`TestPruneSnapshotsRemovesCompanionMeta` |
+| U-11 | `AppendDurable` = Append + flush + fsync；评估结果与审计写改走该路径 | `TestAppendDurableIsVisibleImmediately`、`TestWriteAssessmentIsDurable`（返回即可从文件读到记录） |
 
 > **secure mode 恢复材料**（U-19/U-50 关闭时的临时变更）：`/var/lib/asscor/securemode-off-20261210/` 保存 `.asscor-mode`、`.asscor-pw`、`.asscor-secrets.enc`、`kernel.ini.enc`、`securemode-kernel.tpm`；旧内核在 `bin/kernel.bak-20261210-u19`。恢复需旧 run-mode 密码并 `mode enter --password`（重新绑定新二进制哈希）。
 

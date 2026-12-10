@@ -351,6 +351,26 @@ func (m *Module) Append(dataset string, record interface{}) error {
 	return nil
 }
 
+// AppendDurable appends a record and flushes + fsyncs the dataset before
+// returning. Append alone only writes into the 30-second buffer, so "Append
+// returned nil" does not mean the record survives a crash (audit U-11).
+// Critical records (assessment results, audit entries) use this path.
+func (m *Module) AppendDurable(dataset string, record interface{}) error {
+	if err := m.Append(dataset, record); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	w := m.writers[dataset]
+	m.mu.Unlock()
+	if w == nil {
+		return nil
+	}
+	if err := w.sync(); err != nil {
+		return fmt.Errorf("persistence durable append: %w", err)
+	}
+	return nil
+}
+
 // datasetNameRe accepts only the names the persistence layer writes
 // (assessments, audit, commands, agents, cve_cache, ...). Anything else could
 // escape dataDir through filepath.Join (audit U-13: dataset path traversal).
@@ -373,7 +393,9 @@ func (m *Module) AppendBatch(dataset string, records []interface{}) error {
 }
 
 func (m *Module) WriteAudit(entry kernel.AuditEntry) error {
-	return m.Append("audit", entry)
+	// Audit entries are the compliance trail: make them durable before the
+	// caller moves on (audit U-11).
+	return m.AppendDurable("audit", entry)
 }
 
 func (m *Module) WriteCommand(record kernel.CommandRecord) error {
@@ -389,7 +411,7 @@ func (m *Module) WriteAssessment(record kernel.AssessmentRecord) error {
 			"checks":  len(record.Checks),
 		})
 	}
-	err := m.Append("assessments", record)
+	err := m.AppendDurable("assessments", record)
 	if err == nil && m.kc != nil && m.kc.Extensions() != nil {
 		m.kc.Extensions().Execute(m.kc.Context(), "archive.post_write", map[string]interface{}{
 			"dataset": "assessments",
@@ -603,12 +625,17 @@ func (m *Module) backupLoop() {
 }
 
 func (m *Module) createHourlySnapshot() {
+	// Flush buffered records first: a snapshot that silently omits the last
+	// buffer window is not a recovery point (audit U-10).
+	m.flushAll()
+
 	snapshotDir := filepath.Join(m.dataDir, "snapshots")
 	if err := os.MkdirAll(snapshotDir, 0755); err != nil {
 		logger.WithComponent("persistence").Error("failed to create snapshot dir", "error", err)
 		return
 	}
 
+	startedAt := time.Now()
 	timestamp := time.Now().Format("20060102-150405")
 	snapshotName := fmt.Sprintf("snapshot-%s.jsonl", timestamp)
 	snapshotPath := filepath.Join(snapshotDir, snapshotName)
@@ -616,7 +643,7 @@ func (m *Module) createHourlySnapshot() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	var totalEntries int
+	var files []snapshotFileMeta
 	snapshotFile, err := os.Create(snapshotPath)
 	if err != nil {
 		logger.WithComponent("persistence").Error("failed to create snapshot file", "error", err)
@@ -638,26 +665,90 @@ func (m *Module) createHourlySnapshot() {
 		if err != nil {
 			continue
 		}
-		_, err = io.Copy(snapshotFile, f)
+		cw := &countingWriter{w: snapshotFile}
+		_, err = io.Copy(cw, f)
 		f.Close()
 		if err != nil {
 			logger.WithComponent("persistence").Warn("snapshot copy error", "path", src, "error", err)
 		} else {
-			totalEntries++
+			files = append(files, snapshotFileMeta{
+				Name:      entry.Name(),
+				FirstLine: 1,
+				LastLine:  cw.lines,
+				Bytes:     cw.bytes,
+			})
+		}
+	}
+
+	var totalLines int64
+	for _, f := range files {
+		totalLines += f.LastLine
+	}
+	meta := snapshotMeta{
+		Snapshot:   snapshotName,
+		StartedAt:  startedAt,
+		FinishedAt: time.Now(),
+		Entries:    len(files),
+		TotalLines: totalLines,
+		Files:      files,
+	}
+	if data, err := json.MarshalIndent(meta, "", "  "); err == nil {
+		if err := os.WriteFile(snapshotPath+".meta.json", data, 0o600); err != nil {
+			logger.WithComponent("persistence").Warn("snapshot metadata write failed", "path", snapshotPath, "error", err)
 		}
 	}
 
 	logger.WithComponent("persistence").Info("hourly snapshot created",
-		"path", snapshotPath, "entries", totalEntries)
+		"path", snapshotPath, "entries", len(files), "total_lines", totalLines)
 
-	m.kc.Extensions().Execute(m.kc.Context(), "archive.rotation", map[string]interface{}{
-		"type":    "snapshot",
-		"path":    snapshotPath,
-		"entries": totalEntries,
-	})
+	if m.kc != nil && m.kc.Extensions() != nil {
+		m.kc.Extensions().Execute(m.kc.Context(), "archive.rotation", map[string]interface{}{
+			"type":    "snapshot",
+			"path":    snapshotPath,
+			"entries": len(files),
+		})
+	}
 
 	m.pruneSnapshots(snapshotDir, snapshotMaxKeep, snapshotMaxBytes)
 	m.warnIfDiskLow(snapshotDir)
+}
+
+// snapshotMeta is written next to every snapshot as
+// "<snapshot>.jsonl.meta.json". It records what the snapshot actually covers
+// (per-file line ranges and sizes) plus its copy window, so a restore can
+// verify counts instead of trusting an opaque tarball (audit U-10).
+type snapshotMeta struct {
+	Snapshot   string             `json:"snapshot"`
+	StartedAt  time.Time          `json:"started_at"`
+	FinishedAt time.Time          `json:"finished_at"`
+	Entries    int                `json:"entries"`
+	TotalLines int64              `json:"total_lines"`
+	Files      []snapshotFileMeta `json:"files"`
+}
+
+type snapshotFileMeta struct {
+	Name      string `json:"name"`
+	FirstLine int64  `json:"first_line"`
+	LastLine  int64  `json:"last_line"`
+	Bytes     int64  `json:"bytes"`
+}
+
+// countingWriter counts bytes and newline-terminated records while copying.
+type countingWriter struct {
+	w     io.Writer
+	bytes int64
+	lines int64
+}
+
+func (c *countingWriter) Write(p []byte) (int, error) {
+	n, err := c.w.Write(p)
+	c.bytes += int64(n)
+	for _, b := range p[:n] {
+		if b == '\n' {
+			c.lines++
+		}
+	}
+	return n, err
 }
 
 // Snapshot retention: a count cap alone is size-blind. The 2026-12-10 lab
@@ -679,17 +770,35 @@ func (m *Module) pruneSnapshots(dir string, maxKeep int, maxBytes int64) {
 	if err != nil {
 		return
 	}
-	sizes := make([]int64, len(entries))
+
+	type snapshotFile struct {
+		name string
+		size int64
+	}
+	files := make([]snapshotFile, 0, len(entries))
 	var total int64
-	for i, entry := range entries {
-		if info, err := entry.Info(); err == nil {
-			sizes[i] = info.Size()
-			total += info.Size()
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
 		}
+		name := entry.Name()
+		if !strings.HasPrefix(name, "snapshot-") || !strings.HasSuffix(name, ".jsonl") {
+			continue // metadata is removed with its snapshot below
+		}
+		info, err := entry.Info()
+		if err != nil {
+			continue
+		}
+		size := info.Size()
+		if mi, err := os.Stat(filepath.Join(dir, name+".meta.json")); err == nil {
+			size += mi.Size() // cap counts metadata too
+		}
+		files = append(files, snapshotFile{name: name, size: size})
+		total += size
 	}
 
-	for i := 0; i < len(entries); i++ {
-		remaining := len(entries) - i
+	for i := 0; i < len(files); i++ {
+		remaining := len(files) - i
 		countOK := maxKeep <= 0 || remaining <= maxKeep
 		sizeOK := maxBytes <= 0 || total <= maxBytes
 		if countOK && sizeOK {
@@ -698,12 +807,13 @@ func (m *Module) pruneSnapshots(dir string, maxKeep int, maxBytes int64) {
 		if remaining == 1 {
 			return // never delete the newest snapshot
 		}
-		path := filepath.Join(dir, entries[i].Name())
+		path := filepath.Join(dir, files[i].name)
 		if err := os.Remove(path); err != nil {
 			logger.WithComponent("persistence").Warn("failed to rotate old snapshot", "path", path, "error", err)
 			continue
 		}
-		total -= sizes[i]
+		os.Remove(path + ".meta.json")
+		total -= files[i].size
 	}
 }
 
@@ -721,6 +831,9 @@ func (m *Module) warnIfDiskLow(dir string) {
 }
 
 func (m *Module) createDailyArchive() {
+	// Flush first for the same reason as the snapshot (audit U-10).
+	m.flushAll()
+
 	archiveDir := filepath.Join(m.dataDir, "archives")
 	if err := os.MkdirAll(archiveDir, 0755); err != nil {
 		logger.WithComponent("persistence").Error("failed to create archive dir", "error", err)
@@ -782,11 +895,13 @@ func (m *Module) createDailyArchive() {
 	logger.WithComponent("persistence").Info("daily archive created",
 		"path", archivePath, "files", archived)
 
-	m.kc.Extensions().Execute(m.kc.Context(), "archive.rotation", map[string]interface{}{
-		"type":  "daily_archive",
-		"path":  archivePath,
-		"files": archived,
-	})
+	if m.kc != nil && m.kc.Extensions() != nil {
+		m.kc.Extensions().Execute(m.kc.Context(), "archive.rotation", map[string]interface{}{
+			"type":  "daily_archive",
+			"path":  archivePath,
+			"files": archived,
+		})
+	}
 
 	m.pruneArchives(archiveDir, 90)
 }

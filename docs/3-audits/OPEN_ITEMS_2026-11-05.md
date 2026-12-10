@@ -158,6 +158,7 @@
 - **2026-12-10 关闭 `U-15`/`U-30`**：脚本路径校验统一（`resolveScriptPath`，穿越在 stat 前拒绝）；`AssessFromResults` 命中与未命中都返回独立副本，调用方修改不再污染缓存。
 - **2026-12-10 关闭 `U-08`**：Bus 的 `Publish`/`Stop` 用同一把锁保护 `closing` 与 `wg.Add`，消除 Add/Wait 竞态；新增并发压力用例，CI 增加 kernel+persistence 的 `-race` 步骤。
 - **2026-12-10 关闭 `U-07`**：总线新增 BestEffort/Guaranteed 交付等级（Guaranteed 等容量、不静默丢），注册/超时持久化事件改走 Guaranteed；`GetMetrics` 暴露队列深度与在飞 handler 数。
+- **2026-12-10 关闭 `U-10`/`U-11`**：快照/归档前先 flush，快照附带 `meta.json`（每文件起止行号、字节、时间窗）；`AppendDurable` 让评估结果与审计写入返回即落盘。
 
 - 延后项保留在本文档的结案表中，不再作为 open 项；触发条件满足时由维护者重新开项。
 - 本文档是清单，不是路线图；路线图另见 `docs/1-current/design/ARCH_DECISIONS_2026-11-27.md` 与各专题审计。
