@@ -34,7 +34,7 @@
 |---|---|---|---|---|---|
 | U-07 | §7.1 | Bus 异步 Publish 满载时静默丢消息（`DroppedCount++` 后跳过） | 已核对属实（`internal/kernel/bus.go:123,146`） | 定义交付等级；关键事件走持久化/可重放；暴露队列深度与丢弃数 | 可执行 |
 | U-08 | §7.2 | Bus.Stop 与 Publish 的 WaitGroup 生命周期竞态 | 已核对属实（`bus.go:128` 与 `220-228`） | `-race` 下并发 Stop/Publish 无 panic/泄漏；加压力测试 | 可执行 |
-| U-09 | §7.3 | Persistence.Stop 不等三个后台循环退出 | 已核对属实（`persistence.go:206-236`）。2026-12-10 Lab 实测：重启时 shutdown 快照被截断为 **0 字节**（`snapshot-20261210-040931.jsonl`，无 "hourly snapshot created" 日志）——正是 Stop 不等待 backupLoop 的后果 | Stop 返回后无后台 goroutine；文件末尾完整 | 可执行 |
+| U-09 | §7.3 | Persistence.Stop 不等三个后台循环退出 | **已关闭**（2026-12-10）：Stop 先退订总线、等 flushLoop 退出并 flush/关闭 writers，再等 cleanupLoop/backupLoop（快照+归档写完），带 30s/120s 超时保护。Lab 曾实测 0 字节 shutdown 快照（`snapshot-20261210-040931.jsonl`） | Stop 返回后无后台 goroutine；文件末尾完整 | **已关闭** |
 | U-10 | §7.4 | 快照/归档不 flush 缓冲区，且 `m.mu` 非 writer 一致性屏障 | 已核对属实（`persistence.go:514-553`） | 快照记录起止序号；持续写压力下恢复记录数可核对 | 可执行 |
 | U-11 | 路线图A §3.5 | Append 成功 ≠ 落盘（bufio + 30s flush） | 已核对（`flushTicker 30s`） | 区分 AppendBuffered/Flush/Sync；关键事件同步路径 | 可执行 |
 | U-12 | 路线图A §3.6 | 快照/归档缺恢复、校验、版本迁移链路 | 已核对：无 restore 工具 | 提供恢复工具 + 一次恢复演练记录 | 可执行 |
@@ -43,7 +43,7 @@
 
 | ID | 来源 | 项 | 现状 | 验收标准 | 归属 |
 |---|---|---|---|---|---|
-| U-13 | §8.1 | `Append(dataset)` 无路径约束，可路径穿越 | 已核对属实（`persistence.go:362`） | dataset 白名单 + `filepath.Base/Rel` 边界校验 + 穿越用例 | 可执行 |
+| U-13 | §8.1 | `Append(dataset)` 无路径约束，可路径穿越 | **已关闭**（2026-12-10）：`validateDatasetName` 白名单 `^[a-z][a-z0-9_-]{0,63}$`，非法名直接返回错误、不建 writer | dataset 白名单 + `filepath.Base/Rel` 边界校验 + 穿越用例 | **已关闭** |
 | U-14 | §8.2 | `sandboxed` 策略无沙箱实现，落 whitelist 分支 | 已核对属实（`extension_executor.go:105,108`） | 要么实现 UID/namespace/seccomp/cgroup，要么删除该枚举值 | 待决策 |
 | U-15 | §8.2 | `ValidateScript` 与 `ExecuteCustom` 路径校验不一致 | 未核对 | 统一路径约束并加用例 | 可执行 |
 | U-16 | §8.3 | TLS 验证存在可关闭路径（4 处 `InsecureSkipVerify`） | 已核对属实（`agent.go:399,445,475`、`spc_fetch_misp.go:336`） | 生产默认强制校验；关闭需显式隔离开关；未知 CA/过期/主机名不符有测试 | 可执行 |
@@ -146,6 +146,8 @@
 | 额外（Lab 2026-12-10 发现） | kernel 日志每 ~35 分钟一条 `dashboard rename: ... no such file`：`latest-assessment.json` 用固定 `.tmp` 名，并发写互相踩。改为 `CreateTemp` 唯一临时文件 + `dashboardMu` 串行替换 | `TestWriteDashboardReportConcurrentWriters`（修复前 Windows 稳定失败；修复后 `-count=5` 通过） |
 | U-19 | 新内核（`federation,federation_proc,securemode,<MODULE_TAGS>`，sha `0de3cde2…`）上线；按用户授权临时退出 secure mode（状态备份见下），补明文 `kernel.ini` | 现网 `assess` → `signature` 64 位十六进制；`u19verify`=`VERIFY_OK`；改 `final_score` 副本=`VERIFY_FAIL: signature mismatch`；上线后 `dashboard rename` 计数 0 |
 | U-50 | `/home/asc/asscor/etc/kernel.ini` 补为 3 行明文（`[global] data_dir=/data`），systemd `ExecStart` 指向的文件真实存在 | 重启后无 `cannot load config`；评估写入仍落 `/data/latest-assessment.json` |
+| U-09 | Stop 改为分阶段等待：退订 → 停 flushLoop → flush/close writers → 停 cleanup/backupLoop（等 shutdown 快照与归档写完），超时仅告警 | `TestStopWaitsForBackgroundLoops`（Stop 返回时快照已完整写入）；Lab 重启后 shutdown 快照非 0 字节 |
+| U-13 | `Append` 增加 dataset 白名单校验（`assessments`/`audit`/`commands`/`agents`/`cve_cache`/…），非法名在 marshal 与建 writer 之前拒绝 | `TestAppendRejectsTraversalDataset`（`../escape`、`a/b`、绝对路径、NUL、空串全部拒绝，目录内无越界文件） |
 
 > **secure mode 恢复材料**（U-19/U-50 关闭时的临时变更）：`/var/lib/asscor/securemode-off-20261210/` 保存 `.asscor-mode`、`.asscor-pw`、`.asscor-secrets.enc`、`kernel.ini.enc`、`securemode-kernel.tpm`；旧内核在 `bin/kernel.bak-20261210-u19`。恢复需旧 run-mode 密码并 `mode enter --password`（重新绑定新二进制哈希）。
 

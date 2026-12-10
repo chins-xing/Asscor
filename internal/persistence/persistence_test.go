@@ -3,6 +3,7 @@
 package persistence
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -321,5 +322,83 @@ func TestPruneSnapshotsAlwaysKeepsNewest(t *testing.T) {
 	}
 	if len(entries) != 1 {
 		t.Fatalf("snapshots = %d, want the newest kept", len(entries))
+	}
+}
+
+// TestStopWaitsForBackgroundLoops is the U-09 regression: Stop used to close
+// the done channels and return immediately, so the shutdown snapshot was cut
+// off at 0 bytes on every kernel restart. Stop must not return before the
+// snapshot the backup loop writes is complete.
+func TestStopWaitsForBackgroundLoops(t *testing.T) {
+	dir := t.TempDir()
+	pm := New(dir)
+	pm.flushTicker = time.NewTicker(time.Hour)
+	pm.flushDone = make(chan struct{})
+	pm.cleanupDone = make(chan struct{})
+	pm.backupDone = make(chan struct{})
+
+	// Simulate the real loops: the backup loop writes the shutdown snapshot
+	// only after Stop signals it, and takes a moment to do so.
+	pm.backupWG.Add(1)
+	go func() {
+		defer pm.backupWG.Done()
+		<-pm.backupDone
+		time.Sleep(150 * time.Millisecond)
+		if err := os.MkdirAll(filepath.Join(dir, "snapshots"), 0o755); err != nil {
+			return
+		}
+		_ = os.WriteFile(filepath.Join(dir, "snapshots", "snapshot-test.jsonl"),
+			[]byte(`{"host_id":"h"}`+"\n"), 0o600)
+	}()
+	pm.flushWG.Add(1)
+	go func() { defer pm.flushWG.Done(); <-pm.flushDone }()
+	pm.cleanupWG.Add(1)
+	go func() { defer pm.cleanupWG.Done(); <-pm.cleanupDone }()
+
+	if err := pm.Stop(context.Background()); err != nil {
+		t.Fatalf("Stop: %v", err)
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, "snapshots", "snapshot-test.jsonl"))
+	if err != nil {
+		t.Fatalf("Stop returned before the shutdown snapshot was written (U-09): %v", err)
+	}
+	if len(raw) == 0 {
+		t.Error("shutdown snapshot is empty")
+	}
+}
+
+// TestAppendRejectsTraversalDataset is the U-13 regression: Append joined the
+// dataset name straight into dataDir, so "../escape" wrote outside the data
+// directory.
+func TestAppendRejectsTraversalDataset(t *testing.T) {
+	dir := t.TempDir()
+	pm := New(dir)
+	for _, name := range []string{"../escape", "a/b", "..", "/abs", "A/B", "agents\x00", ""} {
+		if err := pm.Append(name, map[string]string{"x": "1"}); err == nil {
+			t.Errorf("Append(%q) must be rejected", name)
+		}
+	}
+	outside := filepath.Join(filepath.Dir(dir), "escape.jsonl")
+	if _, err := os.Stat(outside); err == nil {
+		t.Errorf("traversal dataset wrote outside the data dir: %s", outside)
+	}
+	if err := pm.Append("test_assessments", map[string]string{"x": "1"}); err != nil {
+		t.Fatalf("valid dataset rejected: %v", err)
+	}
+	if err := pm.Stop(context.Background()); err != nil {
+		t.Fatalf("Stop: %v", err)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), "test_assessments-") && strings.HasSuffix(e.Name(), ".jsonl") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("valid dataset was not written, dir has: %v", entries)
 	}
 }
