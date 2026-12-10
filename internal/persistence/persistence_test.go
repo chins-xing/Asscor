@@ -295,3 +295,143 @@ func TestAppendRejectsTraversalDataset(t *testing.T) {
 		t.Fatalf("valid dataset was not written, dir has: %v", entries)
 	}
 }
+
+// TestAppendDurableIsVisibleImmediately is the U-11 regression: Append only
+// writes into the 30-second buffer, so "Append returned nil" did not mean the
+// record survived a crash. AppendDurable must fsync before returning.
+func TestAppendDurableIsVisibleImmediately(t *testing.T) {
+	dir := t.TempDir()
+	pm := New(dir)
+	if err := pm.AppendDurable("audit", map[string]string{"x": "1"}); err != nil {
+		t.Fatalf("AppendDurable: %v", err)
+	}
+	defer pm.Stop(context.Background())
+
+	path := datasetFile(t, dir, "audit-")
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read %s: %v", path, err)
+	}
+	if !strings.Contains(string(raw), `"x":"1"`) {
+		t.Fatalf("record not on disk after AppendDurable (buffered only): %q", raw)
+	}
+}
+
+// TestWriteAssessmentIsDurable covers the critical path itself.
+func TestWriteAssessmentIsDurable(t *testing.T) {
+	dir := t.TempDir()
+	pm := New(dir)
+	if err := pm.WriteAssessment(kernel.AssessmentRecord{
+		Timestamp: time.Now(), HostID: "durable-host", FinalScore: 61,
+	}); err != nil {
+		t.Fatalf("WriteAssessment: %v", err)
+	}
+	defer pm.Stop(context.Background())
+
+	raw, err := os.ReadFile(datasetFile(t, dir, "assessments-"))
+	if err != nil {
+		t.Fatalf("read assessments: %v", err)
+	}
+	if !strings.Contains(string(raw), "durable-host") {
+		t.Fatalf("assessment not on disk after WriteAssessment returned: %q", raw)
+	}
+}
+
+// TestSnapshotFlushesBufferAndWritesMeta is the U-10 regression: the snapshot
+// must flush the 30-second buffer first, and record the per-file line range it
+// covers so a restore can verify counts.
+func TestSnapshotFlushesBufferAndWritesMeta(t *testing.T) {
+	dir := t.TempDir()
+	pm := New(dir)
+	if err := pm.Append("assessments", kernel.AssessmentRecord{
+		Timestamp: time.Now(), HostID: "flush-host", FinalScore: 55,
+	}); err != nil {
+		t.Fatalf("Append: %v", err)
+	}
+	pm.createHourlySnapshot()
+	defer pm.Stop(context.Background())
+
+	snapDir := filepath.Join(dir, "snapshots")
+	entries, err := os.ReadDir(snapDir)
+	if err != nil {
+		t.Fatalf("read snapshots: %v", err)
+	}
+	var snapshotPath, metaPath string
+	for _, e := range entries {
+		switch {
+		case strings.HasSuffix(e.Name(), ".jsonl"):
+			snapshotPath = filepath.Join(snapDir, e.Name())
+		case strings.HasSuffix(e.Name(), ".meta.json"):
+			metaPath = filepath.Join(snapDir, e.Name())
+		}
+	}
+	if snapshotPath == "" || metaPath == "" {
+		t.Fatalf("snapshot or metadata missing, dir has: %v", entries)
+	}
+	snapshot, err := os.ReadFile(snapshotPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(snapshot), "flush-host") {
+		t.Fatal("snapshot omitted the buffered record (no flush before copy)")
+	}
+
+	metaRaw, err := os.ReadFile(metaPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var meta snapshotMeta
+	if err := json.Unmarshal(metaRaw, &meta); err != nil {
+		t.Fatalf("snapshot metadata is not valid JSON: %v", err)
+	}
+	if meta.Entries < 1 || meta.TotalLines < 1 || len(meta.Files) < 1 {
+		t.Fatalf("snapshot metadata empty: %+v", meta)
+	}
+	if meta.Files[0].FirstLine != 1 || meta.Files[0].LastLine < 1 || meta.Files[0].Bytes <= 0 {
+		t.Fatalf("snapshot file range not recorded: %+v", meta.Files[0])
+	}
+}
+
+// TestPruneSnapshotsRemovesCompanionMeta keeps metadata from outliving its
+// snapshot and from being counted as an independent retention unit.
+func TestPruneSnapshotsRemovesCompanionMeta(t *testing.T) {
+	dir := t.TempDir()
+	for i := 1; i <= 3; i++ {
+		name := fmt.Sprintf("snapshot-202612%02d-000000.jsonl", i)
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("{}\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, name+".meta.json"), []byte(`{"entries":1}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pm := New(t.TempDir())
+	pm.pruneSnapshots(dir, 1, 0)
+
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 2 {
+		t.Fatalf("entries = %d, want newest snapshot + its meta only: %v", len(entries), entries)
+	}
+	if entries[0].Name() != "snapshot-20261203-000000.jsonl" {
+		t.Errorf("oldest kept = %s, want 20261203", entries[0].Name())
+	}
+}
+
+// datasetFile returns the dated filepath for a dataset prefix ("audit-").
+func datasetFile(t *testing.T, dir, prefix string) string {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatalf("read dir: %v", err)
+	}
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), prefix) && strings.HasSuffix(e.Name(), ".jsonl") {
+			return filepath.Join(dir, e.Name())
+		}
+	}
+	t.Fatalf("no %s*.jsonl in %s", prefix, dir)
+	return ""
+}
